@@ -1,39 +1,4 @@
-import streamlit as st
-from supabase import create_client, Client
-from openai import OpenAI
-from datetime import date
 
-st.set_page_config(page_title="ScholarPilot AI", page_icon="🎓", layout="wide")
-
-st.title("🎓 ScholarPilot AI")
-st.caption("Your study-abroad planning workspace")
-
-
-def get_secret(name, default=""):
-    try:
-        return st.secrets.get(name, default)
-    except Exception:
-        return default
-
-
-SUPABASE_URL = get_secret("SUPABASE_URL")
-SUPABASE_ANON_KEY = get_secret("SUPABASE_ANON_KEY")
-OPENAI_API_KEY = get_secret("OPENAI_API_KEY")
-
-if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-    st.warning("Setup needed: add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit → App settings → Secrets.")
-    st.info("Do not put secret keys in this file or upload them to GitHub.")
-    st.stop()
-
-
-@st.cache_resource
-def supabase_client():
-    return create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
-
-
-supabase: Client = supabase_client()
-
-if "session" not in st.session_state:
     st.session_state.session = None
 if "user" not in st.session_state:
     st.session_state.user = None
