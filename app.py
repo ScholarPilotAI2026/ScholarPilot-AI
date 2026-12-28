@@ -1,339 +1,325 @@
+import os, json, uuid, hashlib, mimetypes
+from datetime import date, datetime
+from pathlib import Path
+
 import streamlit as st
 from supabase import create_client, Client
-from openai import OpenAI
-from datetime import date, datetime
-import json
-import re
 
 st.set_page_config(page_title="ScholarPilot AI", page_icon="🎓", layout="wide")
-st.title("🎓 ScholarPilot AI")
-st.caption("Your study-abroad planning workspace")
 
+# ---------- Configuration ----------
 def get_secret(name, default=""):
     try:
-        return st.secrets.get(name, default)
+        return st.secrets.get(name, os.getenv(name, default))
     except Exception:
-        return default
+        return os.getenv(name, default)
 
 SUPABASE_URL = get_secret("SUPABASE_URL")
-SUPABASE_ANON_KEY = get_secret("SUPABASE_ANON_KEY")
+SUPABASE_KEY = get_secret("SUPABASE_ANON_KEY")
 OPENAI_API_KEY = get_secret("OPENAI_API_KEY")
+TAVILY_API_KEY = get_secret("TAVILY_API_KEY")
+DOC_BUCKET = get_secret("SUPABASE_DOC_BUCKET", "private-documents")
 ADMIN_EMAILS = [x.strip().lower() for x in get_secret("ADMIN_EMAILS", "").split(",") if x.strip()]
-STORAGE_BUCKET = get_secret("STORAGE_BUCKET", "private-documents")
 
-if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-    st.error("Setup needed: add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit Secrets.")
-    st.info("Never put private/service-role keys or OpenAI keys in GitHub or in this app file.")
-    st.stop()
-
-@st.cache_resource
-def supabase_client():
-    return create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
-
-supabase: Client = supabase_client()
-
-if "user" not in st.session_state:
-    st.session_state.user = None
-if "session" not in st.session_state:
-    st.session_state.session = None
-
-with st.sidebar:
-    st.header("Account")
-    if st.session_state.user:
-        st.write(f"Signed in: {st.session_state.user.email}")
-        if st.button("Sign out", use_container_width=True):
-            st.session_state.user = None
-            st.session_state.session = None
-            st.rerun()
-    else:
-        mode = st.radio("Choose", ["Sign in", "Create account"])
-        email = st.text_input("Email")
-        password = st.text_input("Password", type="password")
-        if st.button(mode, use_container_width=True):
-            try:
-                if not email.strip() or not password:
-                    st.error("Enter your email and password.")
-                elif mode == "Create account":
-                    result = supabase.auth.sign_up({"email": email.strip(), "password": password})
-                    if result.user:
-                        st.success("Account created. If email confirmation is enabled, confirm your email, then sign in.")
-                    else:
-                        st.info("Check your email for confirmation, then sign in.")
-                else:
-                    result = supabase.auth.sign_in_with_password({"email": email.strip(), "password": password})
-                    if result.user:
-                        st.session_state.user = result.user
-                        st.session_state.session = result.session
-                        st.success("Signed in.")
-                        st.rerun()
-            except Exception as e:
-                st.error(f"Authentication error: {e}")
-
-if not st.session_state.user:
-    st.info("Create an account or sign in in the sidebar to open your private workspace.")
-    st.stop()
-
-user_id = st.session_state.user.id
-user_email = (st.session_state.user.email or "").lower()
-is_admin = user_email in ADMIN_EMAILS
-
-SCHOLARSHIPS = [
- {"name":"Chevening Scholarships","destination":"United Kingdom","levels":"Master's","keywords":"leadership fully funded international UK","description":"UK government awards for eligible one-year master's study. Check work experience and country-specific rules.","url":"https://www.chevening.org/scholarships/"},
- {"name":"Erasmus Mundus Joint Masters","destination":"Multiple European countries","levels":"Master's","keywords":"Europe joint degree mobility consortium","description":"Scholarships may be offered by selected international joint master's programmes.","url":"https://erasmus-plus.ec.europa.eu/opportunities/opportunities-for-individuals/students/erasmus-mundus-joint-masters"},
- {"name":"DAAD Scholarship Database","destination":"Germany","levels":"Master's / PhD / Other","keywords":"Germany research postgraduate funding","description":"Search the DAAD funding database for study and research funding; individual award rules vary.","url":"https://www.daad.de/en/studying-in-germany/scholarships/"},
- {"name":"Fulbright Foreign Student Program","destination":"United States","levels":"Master's / PhD","keywords":"USA graduate exchange","description":"Graduate study opportunities administered by country commissions and embassies; country requirements vary.","url":"https://foreign.fulbrightonline.org/"},
- {"name":"Commonwealth Scholarships","destination":"United Kingdom","levels":"Master's / PhD","keywords":"Commonwealth development postgraduate","description":"Awards for eligible Commonwealth applicants and development-focused study routes.","url":"https://cscuk.fcdo.gov.uk/scholarships/"},
- {"name":"Türkiye Scholarships","destination":"Türkiye","levels":"Bachelor's / Master's / PhD","keywords":"Turkey government undergraduate postgraduate","description":"Government scholarship programme for international students across study levels.","url":"https://www.turkiyeburslari.gov.tr/"},
- {"name":"MEXT Scholarships","destination":"Japan","levels":"Bachelor's / Master's / PhD","keywords":"Japan Japanese government embassy university","description":"Japanese government scholarship categories; application routes and eligibility vary.","url":"https://www.studyinjapan.go.jp/en/planning/scholarships/"},
- {"name":"Australia Awards","destination":"Australia","levels":"Master's / Other","keywords":"Australia development scholarship","description":"Australian government awards for eligible citizens of participating countries.","url":"https://www.dfat.gov.au/people-to-people/australia-awards"},
- {"name":"Joint Japan/World Bank Graduate Scholarship","destination":"Multiple countries","levels":"Master's","keywords":"World Bank development graduate scholarship","description":"Graduate funding for eligible development-related programs and applicants.","url":"https://www.worldbank.org/en/programs/scholarships"},
- {"name":"Asian Development Bank-Japan Scholarship Program","destination":"Asia and Pacific","levels":"Master's","keywords":"ADB Japan postgraduate development","description":"Funding for eligible postgraduate study at participating institutions.","url":"https://www.adb.org/work-with-us/careers/japan-scholarship-program"},
- {"name":"Gates Cambridge Scholarship","destination":"United Kingdom","levels":"Master's / PhD","keywords":"Cambridge postgraduate international","description":"Competitive funding for eligible graduate study at the University of Cambridge.","url":"https://www.gatescambridge.org/"},
- {"name":"Rhodes Scholarship","destination":"United Kingdom","levels":"Master's / PhD","keywords":"Oxford graduate scholarship","description":"Scholarship for eligible postgraduate study at Oxford; constituency rules apply.","url":"https://www.rhodeshouse.ox.ac.uk/"},
-]
-UNIVERSITIES = [
- {"name":"University of Oxford","country":"United Kingdom","url":"https://www.ox.ac.uk/admissions/graduate"},
- {"name":"University of Cambridge","country":"United Kingdom","url":"https://www.postgraduate.study.cam.ac.uk/"},
- {"name":"University College London (UCL)","country":"United Kingdom","url":"https://www.ucl.ac.uk/prospective-students/graduate"},
- {"name":"University of Toronto","country":"Canada","url":"https://future.utoronto.ca/"},
- {"name":"University of British Columbia","country":"Canada","url":"https://www.grad.ubc.ca/"},
- {"name":"University of Melbourne","country":"Australia","url":"https://study.unimelb.edu.au/"},
- {"name":"Australian National University","country":"Australia","url":"https://programsandcourses.anu.edu.au/"},
- {"name":"Technical University of Munich","country":"Germany","url":"https://www.tum.de/en/studies"},
- {"name":"Heidelberg University","country":"Germany","url":"https://www.uni-heidelberg.de/en/study"},
- {"name":"University of Tokyo","country":"Japan","url":"https://www.u-tokyo.ac.jp/en/prospective-students/"},
- {"name":"National University of Singapore","country":"Singapore","url":"https://www.nus.edu.sg/"},
- {"name":"University of Helsinki","country":"Finland","url":"https://www.helsinki.fi/en/admissions"},
- {"name":"Bocconi University","country":"Italy","url":"https://www.unibocconi.eu/"},
- {"name":"Sabanci University","country":"Türkiye","url":"https://www.sabanciuniv.edu/en"},
- {"name":"Lahore University of Management Sciences","country":"Pakistan","url":"https://lums.edu.pk/"},
-]
-
-def safe_text(v):
-    return v if isinstance(v, str) else ""
-
-def ai_response(prompt, system="You are ScholarPilot AI, a careful study-abroad planning assistant. Be accurate, avoid invented scholarship facts, explain uncertainty, and direct users to official sources. Never claim to submit applications."):
-    if not OPENAI_API_KEY:
-        return None, "AI is not configured yet. Add OPENAI_API_KEY in Streamlit Secrets; never paste it into chat or GitHub."
+def sb_client():
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return None
     try:
-        client = OpenAI(api_key=OPENAI_API_KEY)
-        response = client.responses.create(model="gpt-4.1-mini", input=[
-            {"role":"system","content":system},
-            {"role":"user","content":prompt}
-        ])
-        return response.output_text, None
+        return create_client(SUPABASE_URL, SUPABASE_KEY)
     except Exception as e:
-        return None, f"AI request failed: {e}"
+        st.error(f"Supabase configuration error: {e}")
+        return None
 
-def load_profile():
+sb = sb_client()
+
+def current_user():
+    return st.session_state.get("user")
+
+def user_id():
+    u = current_user()
+    return (u or {}).get("id")
+
+def user_email():
+    u = current_user()
+    return (u or {}).get("email", "")
+
+def safe_call(fn, fallback=None):
     try:
-        data = supabase.table("profiles").select("*").eq("user_id", user_id).limit(1).execute().data
-        return data[0] if data else {}
-    except Exception:
-        return {}
+        return fn()
+    except Exception as e:
+        st.error(f"Operation failed: {e}")
+        return fallback
 
-profile = load_profile()
-tabs = st.tabs(["Dashboard", "My profile", "Scholarship finder", "University finder", "Eligibility checker", "Documents", "Application tracker", "AI writing & study assistant", "Deadline alerts", "Admin / Premium"])
+def table_get(table, filters=None):
+    if not sb or not user_id(): return []
+    def run():
+        q = sb.table(table).select("*")
+        for col, val in (filters or {}).items(): q = q.eq(col, val)
+        return q.execute().data or []
+    return safe_call(run, [])
 
-with tabs[0]:
-    st.subheader("Your study-abroad dashboard")
-    try:
-        opps = supabase.table("opportunities").select("*").eq("user_id", user_id).execute().data or []
-    except Exception:
-        opps = []
-    try:
-        apps = supabase.table("applications").select("*").eq("user_id", user_id).execute().data or []
-    except Exception:
-        apps = []
-    a, b, c = st.columns(3)
-    a.metric("Saved opportunities", len(opps))
-    b.metric("Applications tracked", len(apps))
-    c.metric("Profile", "Ready" if profile.get("full_name") and profile.get("study_level") else "Complete it")
-    st.write("Use the tabs to explore official programme links, shortlist universities, prepare documents, and track applications.")
-    if not profile.get("full_name") or not profile.get("study_level"):
-        st.warning("Complete your profile to make scholarship searches and eligibility checks more relevant.")
-    st.caption("ScholarPilot is a planning assistant. Confirm details with official providers and submit applications yourself.")
+def table_upsert(table, row):
+    if not sb or not user_id(): return False
+    row["user_id"] = user_id()
+    return safe_call(lambda: (sb.table(table).upsert(row, on_conflict="user_id").execute(), True)[1], False)
 
-with tabs[1]:
-    st.subheader("My study profile")
-    with st.form("profile_form"):
-        full_name = st.text_input("Full name", safe_text(profile.get("full_name")))
-        country = st.text_input("Country of residence", safe_text(profile.get("country")))
-        levels = ["Not selected", "High school", "Bachelor's", "Master's", "PhD", "Other"]
-        old_level = safe_text(profile.get("study_level"))
-        degree = st.selectbox("Study level", levels, index=levels.index(old_level) if old_level in levels else 0)
-        field = st.text_input("Preferred field of study", safe_text(profile.get("field_of_study")))
-        destinations = st.text_input("Preferred destinations (comma separated)", safe_text(profile.get("destinations")))
-        gpa = st.text_input("GPA / grade (optional)", safe_text(profile.get("gpa")))
-        graduation = st.text_input("Expected graduation year (optional)", safe_text(profile.get("graduation_year")))
-        language = st.text_input("English test / score (optional)", safe_text(profile.get("language_test")))
-        budget = st.selectbox("Funding need", ["Not specified", "Full scholarship needed", "Partial scholarship", "Self-funded / low-cost options"])
-        experience = st.text_area("Experience, achievements, or research interests (optional)", safe_text(profile.get("experience")))
-        if st.form_submit_button("Save profile"):
-            payload = {"user_id":user_id,"full_name":full_name,"country":country,"study_level":degree,"field_of_study":field,"destinations":destinations}
-            # Optional columns are only added if they exist in the user's current table; avoid breaking the known schema.
-            try:
-                supabase.table("profiles").upsert(payload, on_conflict="user_id").execute()
-                st.success("Profile saved.")
-                st.info("Optional GPA, graduation year, language test, funding need, and experience are used in this session's checks. Add matching database columns if you want them saved permanently.")
-                profile.update(payload)
-            except Exception as e:
-                st.error(f"Could not save profile: {e}")
-    st.caption("Core profile fields are saved in your existing Supabase profiles table.")
+def table_insert(table, row):
+    if not sb or not user_id(): return False
+    row["user_id"] = user_id()
+    return safe_call(lambda: (sb.table(table).insert(row).execute(), True)[1], False)
 
-with tabs[2]:
-    st.subheader("Scholarship finder")
-    st.warning("Curated official starting points—not live listings or deadline verification. Check current eligibility, country availability, funding, and dates on each official website.")
-    q = st.text_input("Search name, destination, subject, or keyword")
-    lv = st.selectbox("Study level", ["All levels","Bachelor's","Master's","PhD","Other"])
-    dests = ["All destinations"] + sorted({x["destination"] for x in SCHOLARSHIPS})
-    dest = st.selectbox("Destination", dests)
-    for item in SCHOLARSHIPS:
-        search = " ".join([item["name"],item["destination"],item["levels"],item["keywords"],item["description"]]).lower()
-        if q.lower() not in search: continue
-        if lv != "All levels" and lv.lower() not in item["levels"].lower(): continue
-        if dest != "All destinations" and dest != item["destination"]: continue
-        with st.container(border=True):
-            st.markdown(f"**{item['name']}**")
-            st.caption(f"{item['destination']} · {item['levels']}")
-            st.write(item["description"])
-            st.link_button("Open official page", item["url"])
-            if st.button("Save opportunity", key="save_sch_"+item["name"]):
-                try:
-                    supabase.table("opportunities").insert({"user_id":user_id,"title":item["name"],"organization":item["name"],"country":item["destination"],"deadline":date.today().isoformat(),"url":item["url"],"notes":"Saved from ScholarPilot directory. Verify current deadline and eligibility."}).execute()
-                    st.success("Saved.")
-                except Exception as e: st.error(f"Save failed: {e}")
+def table_update(table, row_id, changes):
+    if not sb or not user_id(): return False
+    return safe_call(lambda: (sb.table(table).update(changes).eq("id", row_id).eq("user_id", user_id()).execute(), True)[1], False)
 
-with tabs[3]:
-    st.subheader("University finder")
-    st.caption("A starter list of university admissions pages. It does not rank schools or guarantee admission.")
-    uq = st.text_input("Search university or country")
-    for uni in UNIVERSITIES:
-        if uq.lower() in (uni["name"]+" "+uni["country"]).lower():
-            with st.container(border=True):
-                st.markdown(f"**{uni['name']}**")
-                st.caption(uni["country"])
-                st.link_button("Admissions website", uni["url"])
-
-with tabs[4]:
-    st.subheader("Eligibility checker")
-    st.write("This gives a preliminary checklist only. It is not an official decision.")
-    name = st.selectbox("Scholarship to review", [x["name"] for x in SCHOLARSHIPS])
-    age = st.number_input("Your age (optional)", min_value=0, max_value=100, value=0)
-    citizenship = st.text_input("Citizenship / nationality", safe_text(profile.get("country")))
-    grades = st.text_input("Grades / GPA")
-    degree_now = st.selectbox("Current or intended level", ["High school","Bachelor's","Master's","PhD","Other"])
-    target = st.text_input("Target course or subject", safe_text(profile.get("field_of_study")))
-    english = st.selectbox("English language test status", ["Not taken / unknown","IELTS","TOEFL","Other test","Waiver / not required"])
-    work = st.selectbox("Relevant work or research experience", ["None / not sure","Under 1 year","1–2 years","3+ years"])
-    if st.button("Create preliminary eligibility checklist"):
-        selected = next(x for x in SCHOLARSHIPS if x["name"] == name)
-        checklist = f"""Review my potential fit for {name}.
-My profile: country/citizenship={citizenship}; age={age or 'not provided'}; grades={grades or 'not provided'}; study level={degree_now}; subject={target or 'not provided'}; English test={english}; experience={work}.
-Scholarship description: {selected['description']}. Official site: {selected['url']}.
-Give a cautious preliminary checklist of likely questions to verify, missing information, and next steps. Do not declare me eligible or ineligible without official criteria."""
-        result, err = ai_response(checklist)
-        if err: st.warning(err)
-        else: st.write(result)
-        st.link_button("Check official criteria", selected["url"])
-
-with tabs[5]:
-    st.subheader("Private document manager")
-    st.write("Upload a CV, transcript, passport copy, or certificate to your private Supabase Storage bucket.")
-    st.warning("Only upload documents you are comfortable storing online. Confirm the bucket is private and its access policies restrict each user to their own files.")
-    upload = st.file_uploader("Choose a document", type=["pdf","doc","docx","jpg","jpeg","png"])
-    if upload:
-        st.caption(f"Selected: {upload.name} ({upload.size:,} bytes)")
-        if st.button("Upload to my private documents"):
-            try:
-                path = f"{user_id}/{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{re.sub(r'[^A-Za-z0-9._-]', '_', upload.name)}"
-                supabase.storage.from_(STORAGE_BUCKET).upload(path, upload.getvalue(), {"content-type":upload.type or "application/octet-stream","upsert":"false"})
-                st.success("Upload completed to the configured bucket.")
-            except Exception as e:
-                st.error(f"Upload failed. Check that the private bucket and user-specific storage policies exist. Details: {e}")
-    st.caption(f"Configured bucket name: {STORAGE_BUCKET}. This app does not display or share documents publicly.")
-
-with tabs[6]:
-    st.subheader("Application tracker")
-    with st.form("application_form"):
-        institution = st.text_input("University / organization")
-        program = st.text_input("Program / scholarship")
-        status = st.selectbox("Status", ["Researching","Preparing","Ready for review","Submitted","Decision received","Rejected","Accepted"])
-        deadline = st.date_input("Deadline", value=date.today())
-        notes = st.text_area("Notes / next task")
-        if st.form_submit_button("Add application"):
-            try:
-                supabase.table("applications").insert({"user_id":user_id,"institution":institution,"program":program,"status":status,"deadline":deadline.isoformat(),"notes":notes}).execute()
-                st.success("Application added.")
-            except Exception as e: st.error(f"Could not add application: {e}")
-    try:
-        records = supabase.table("applications").select("*").eq("user_id",user_id).order("deadline").execute().data or []
-        if records: st.dataframe(records, use_container_width=True)
-        else: st.info("No applications tracked yet.")
-    except Exception as e: st.error(f"Could not load applications: {e}")
-
-with tabs[7]:
-    st.subheader("AI writing & study assistant")
+def ai_response(prompt, system="You are ScholarPilot AI, a careful study-abroad planning assistant. Be factual, cite official sources when available, distinguish verified facts from estimates, never claim an application was submitted unless a verified submission tool confirms it. Ask for user approval before external actions."):
     if not OPENAI_API_KEY:
-        st.info("AI features require OPENAI_API_KEY in Streamlit Secrets. Do not paste your key into chat or GitHub.")
-    else:
-        task = st.selectbox("What would you like help with?", ["Scholarship and admissions question","Motivation letter / personal statement draft","CV bullet improvement","Email to university or scholarship office","Study-abroad plan","Review my application answer"])
-        details = st.text_area("Tell ScholarPilot your background, prompt, draft, or question", height=180)
-        tone = st.selectbox("Writing style", ["Professional and clear","Warm and personal","Concise","Academic"])
-        if st.button("Generate help"):
-            if not details.strip(): st.warning("Enter your question or draft first.")
-            else:
-                system = "You are ScholarPilot AI, an ethical study abroad coach. Help the user improve their own writing; do not fabricate achievements, awards, grades, or experiences. State that official requirements should be checked. Never submit applications."
-                prompt = f"Task: {task}. Style: {tone}. User details/draft: {details}. Give a useful draft or advice, label any placeholders clearly, and do not invent personal facts."
-                result, err = ai_response(prompt, system)
-                if err: st.warning(err)
-                else: st.markdown(result)
-
-with tabs[8]:
-    st.subheader("Deadline alerts")
-    st.write("This page checks dates you have entered and shows upcoming deadlines when you open the app.")
-    st.caption("Automatic email/push alerts require a separate scheduled notification service and are not sent by this Streamlit app.")
+        return "AI is not configured yet. Add OPENAI_API_KEY in Streamlit Secrets. Do not put secret keys in GitHub or share them in chat."
     try:
-        saved = supabase.table("opportunities").select("*").eq("user_id",user_id).execute().data or []
-        tracked = supabase.table("applications").select("*").eq("user_id",user_id).execute().data or []
-        all_items = [("Opportunity",x) for x in saved] + [("Application",x) for x in tracked]
-        upcoming = []
-        for kind,item in all_items:
-            raw = item.get("deadline")
+        from openai import OpenAI
+        client = OpenAI(api_key=OPENAI_API_KEY)
+        r = client.responses.create(model="gpt-4.1-mini", input=[{"role":"system","content":system},{"role":"user","content":prompt}])
+        return r.output_text
+    except Exception as e:
+        return f"AI request failed: {e}"
+
+def web_search(query):
+    if not TAVILY_API_KEY:
+        return None
+    try:
+        import requests
+        r=requests.post("https://api.tavily.com/search", json={"api_key":TAVILY_API_KEY,"query":query,"search_depth":"advanced","max_results":8,"include_answer":True}, timeout=30)
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        return {"error":str(e)}
+
+def official_search_prompt(query, profile):
+    return f"""Find study-abroad scholarships/universities matching this student.
+Student profile: {json.dumps(profile, ensure_ascii=False)}
+Search request: {query}
+Return structured concise results: opportunity/university name, country, degree level, field, funding, eligibility, deadline (say unknown if unverified), official application/source URL, documents needed, match rationale, and verification notes.
+Prioritize official university, government, and scholarship-provider sources. Never invent deadlines or eligibility. If search results are provided, base facts on them and flag anything not confirmed."""
+
+# ---------- Auth ----------
+def auth_page():
+    st.title("🎓 ScholarPilot AI")
+    st.subheader("Your AI study-abroad planning agent")
+    if not sb:
+        st.error("Connect Supabase first. Add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit Secrets.")
+        st.code('SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"\nSUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_OR_ANON_KEY"')
+        st.stop()
+    tab1, tab2 = st.tabs(["Sign in", "Create account"])
+    with tab1:
+        email=st.text_input("Email", key="login_email")
+        password=st.text_input("Password", type="password", key="login_password")
+        if st.button("Sign in", type="primary"):
             try:
-                due = date.fromisoformat(str(raw)[:10])
-                days = (due-date.today()).days
-                if days >= 0: upcoming.append((days,kind,item))
-            except Exception: pass
-        upcoming.sort(key=lambda x:x[0])
-        if not upcoming: st.info("No future deadlines found. Add dates to saved opportunities or applications.")
-        for days,kind,item in upcoming:
-            label = item.get("title") or item.get("program") or item.get("institution") or "Untitled"
-            if days <= 7: st.error(f"{label} — {kind}: due in {days} day(s)")
-            elif days <= 30: st.warning(f"{label} — {kind}: due in {days} day(s)")
-            else: st.info(f"{label} — {kind}: due in {days} day(s)")
-    except Exception as e: st.error(f"Could not load deadlines: {e}")
+                res=sb.auth.sign_in_with_password({"email":email,"password":password})
+                st.session_state.user=res.user.model_dump() if hasattr(res.user,"model_dump") else {"id":res.user.id,"email":res.user.email}
+                st.rerun()
+            except Exception as e: st.error(f"Sign-in failed: {e}")
+    with tab2:
+        email2=st.text_input("Email address", key="signup_email")
+        password2=st.text_input("Create password (8+ characters)", type="password", key="signup_password")
+        if st.button("Create account"):
+            try:
+                res=sb.auth.sign_up({"email":email2,"password":password2})
+                st.success("Account created. Check your email if confirmation is enabled, then sign in.")
+            except Exception as e: st.error(f"Sign-up failed: {e}")
 
-with tabs[9]:
-    st.subheader("Admin tools & premium readiness")
-    if is_admin:
-        st.success("Admin email recognized from ADMIN_EMAILS secret.")
-        st.write("Admin overview below is limited to your own account data under current database permissions. For global user management, configure separate server-side admin access and secure policies.")
-        st.metric("Your saved opportunities", len(opps))
-        st.metric("Your tracked applications", len(apps))
-        st.info("Scholarship catalogue is maintained in this app's code. Admin editing interface and global moderation require a separate protected database design.")
+if not current_user():
+    auth_page()
+    st.stop()
+
+# ---------- Navigation ----------
+st.sidebar.title("🎓 ScholarPilot AI")
+st.sidebar.caption(f"Signed in: {user_email()}")
+pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Settings / Admin"]
+page=st.sidebar.radio("Workspace", pages)
+if st.sidebar.button("Sign out"):
+    try: sb.auth.sign_out()
+    except: pass
+    st.session_state.user=None
+    st.rerun()
+
+profile_rows=table_get("profiles", {"user_id":user_id()})
+profile=profile_rows[0] if profile_rows else {}
+
+# ---------- Pages ----------
+if page=="Overview":
+    st.title("Your study-abroad command center")
+    st.write("ScholarPilot researches opportunities, organizes your documents, prepares application materials, and keeps you in control.")
+    c1,c2,c3=st.columns(3)
+    c1.metric("Saved opportunities",len(table_get("opportunities")))
+    c2.metric("Applications",len(table_get("applications")))
+    c3.metric("Documents",len(table_get("documents")))
+    st.info("Start by completing your student profile and uploading documents. AI matching improves as your profile becomes more complete.")
+    st.markdown("**Workflow:** Profile → Secure document vault → Search & match → Prepare paperwork → Review → Your approval → Submit through provider portal.")
+
+elif page=="My Student Profile":
+    st.title("Student profile — enter once, reuse everywhere")
+    with st.form("profile_form"):
+        full_name=st.text_input("Full name",profile.get("full_name",""))
+        email=st.text_input("Contact email",user_email())
+        nationality=st.text_input("Nationality",profile.get("country","Pakistan"))
+        residence=st.text_input("Current country of residence",profile.get("residence","Pakistan"))
+        study_level=st.selectbox("Target degree",["Bachelor's","Master's","PhD","Postdoctoral","Diploma/Certificate","Other"],index=["Bachelor's","Master's","PhD","Postdoctoral","Diploma/Certificate","Other"].index(profile.get("study_level","Master's")) if profile.get("study_level","Master's") in ["Bachelor's","Master's","PhD","Postdoctoral","Diploma/Certificate","Other"] else 1)
+        current_education=st.text_input("Current/last qualification",profile.get("current_education",""))
+        grades=st.text_input("Grades / GPA / percentage",profile.get("grades",""))
+        graduation_year=st.text_input("Graduation year",profile.get("graduation_year",""))
+        field=st.text_input("Intended field / major",profile.get("field_of_study",""))
+        destinations=st.text_input("Preferred destination countries (comma separated)",profile.get("destinations","Germany, UK, USA"))
+        budget=st.text_input("Annual budget / financial need",profile.get("budget",""))
+        language=st.text_input("Language scores (IELTS/TOEFL/etc.)",profile.get("language_scores",""))
+        experience=st.text_area("Work, research, volunteering, awards, achievements",profile.get("experience",""))
+        goals=st.text_area("Study goals and career plan",profile.get("goals",""))
+        constraints=st.text_area("Other constraints/preferences (family, timing, online/offline, etc.)",profile.get("constraints",""))
+        submitted=st.form_submit_button("Save my profile",type="primary")
+    if submitted:
+        row={"user_id":user_id(),"full_name":full_name,"country":nationality,"study_level":study_level,"field_of_study":field,"destinations":destinations,
+             "residence":residence,"current_education":current_education,"grades":grades,"graduation_year":graduation_year,"budget":budget,
+             "language_scores":language,"experience":experience,"goals":goals,"constraints":constraints,"contact_email":email,"updated_at":datetime.utcnow().isoformat()}
+        ok=table_upsert("profiles",row)
+        if ok: st.success("Profile saved. New fields require the included SQL schema to be installed.")
+        else: st.warning("Profile save did not complete. Run the project SQL setup and verify Supabase policies.")
+
+elif page=="Document Vault":
+    st.title("🔐 Secure document vault")
+    st.warning("Use private documents only. Supabase Storage bucket must be private and policies must restrict each user to their own folder. Avoid uploading sensitive documents until storage policies are configured.")
+    st.write("Upload PDFs, images, and office files. ScholarPilot stores them in a user-specific path; it does not automatically submit them to universities.")
+    up=st.file_uploader("Choose a document", type=["pdf","png","jpg","jpeg","doc","docx","txt"])
+    category=st.selectbox("Document type",["Passport / ID","Transcript","Degree certificate","CV / Resume","Language test","Recommendation letter","Statement of Purpose","Financial proof","Other"])
+    label=st.text_input("Display name (optional)")
+    if up and st.button("Upload securely",type="primary"):
+        if not sb: st.error("Supabase unavailable.")
+        else:
+            path=f"{user_id()}/{uuid.uuid4().hex}_{Path(up.name).name}"
+            try:
+                sb.storage.from_(DOC_BUCKET).upload(path,up.getvalue(),{"content-type":up.type or "application/octet-stream","upsert":"false"})
+                table_insert("documents",{"file_name":up.name,"display_name":label or up.name,"category":category,"storage_path":path,"mime_type":up.type,"created_at":datetime.utcnow().isoformat()})
+                st.success("Uploaded. File is stored privately under your account.")
+            except Exception as e: st.error(f"Upload failed. Check bucket and storage policies: {e}")
+    docs=table_get("documents")
+    st.subheader("My documents")
+    for d in docs:
+        with st.container(border=True):
+            st.write(f"**{d.get('display_name') or d.get('file_name')}** · {d.get('category','Other')}")
+            st.caption(f"Added: {d.get('created_at','')} | {d.get('file_name','')}")
+            if st.button("Create temporary download link",key=f"dl_{d.get('id')}"):
+                try:
+                    signed=sb.storage.from_(DOC_BUCKET).create_signed_url(d["storage_path"],60)
+                    url=signed.get("signedURL") or signed.get("signedUrl")
+                    if url: st.link_button("Download (expires in 60 seconds)",url)
+                    else: st.error("Could not create signed link.")
+                except Exception as e: st.error(f"Download link failed: {e}")
+
+elif page=="Find Scholarships & Universities":
+    st.title("🌍 Global opportunity search")
+    st.caption("Live search requires TAVILY_API_KEY. Without it, the AI can help with known information but results are not live or exhaustive.")
+    query=st.text_input("What should I find?",placeholder="Fully funded Master's scholarships in Germany for computer science, Pakistani applicants")
+    kind=st.radio("Search type",["Scholarships","Universities","Both"],horizontal=True)
+    if st.button("Search global opportunities",type="primary") and query:
+        p=profile or {}
+        searchq=f"{kind}: {query}. Find official current sources, scholarship or admission pages, deadlines, eligibility, funding and required documents."
+        results=web_search(searchq)
+        if results and "error" not in results:
+            st.session_state.search_results=results
+            st.session_state.search_query=query
+        elif results and "error" in results: st.warning("Live search error: "+results["error"])
+        else:
+            st.info("Live web search key is not configured. Add TAVILY_API_KEY in Streamlit Secrets to enable sourced search.")
+        source_text=json.dumps(results,ensure_ascii=False) if results and "error" not in results else "No live results available."
+        answer=ai_response(official_search_prompt(query,p)+"\n\nWeb search results:\n"+source_text)
+        st.session_state.search_answer=answer
+    if st.session_state.get("search_answer"):
+        st.subheader("AI research summary")
+        st.markdown(st.session_state.search_answer)
+        if st.button("Save this search as an opportunity"):
+            table_insert("opportunities",{"title":st.session_state.get("search_query","Search result"),"details":st.session_state.search_answer,"status":"Shortlisted","source_url":"","saved_at":datetime.utcnow().isoformat()})
+            st.success("Saved to your opportunity list.")
+    if st.session_state.get("search_results"):
+        st.subheader("Search sources")
+        for r in st.session_state.search_results.get("results",[]):
+            st.markdown(f"**[{r.get('title','Source')}]({r.get('url','#')})**")
+            st.write(r.get("content","")[:1200])
+
+elif page=="Eligibility & Matching":
+    st.title("Eligibility analysis & opportunity matching")
+    opps=table_get("opportunities")
+    text=st.text_area("Paste a scholarship/university eligibility description or select saved opportunity details",height=180)
+    if opps:
+        chosen=st.selectbox("Saved opportunity",["None"]+[o.get("title","Opportunity") for o in opps])
+        if chosen!="None":
+            o=next(x for x in opps if x.get("title")==chosen)
+            text=text or o.get("details","")
+    if st.button("Analyze my eligibility",type="primary"):
+        result=ai_response(f"Compare the following student profile against this opportunity. Create a checklist: likely eligible, uncertain, likely ineligible; evidence; missing info; documents; next verification steps. Do not make official decisions.\nPROFILE:\n{json.dumps(profile,ensure_ascii=False)}\nOPPORTUNITY:\n{text}")
+        st.markdown(result)
+
+elif page=="Application Workbench":
+    st.title("📝 Application preparation workbench")
+    st.write("Prepare materials and review them before you submit. The system does not claim to submit to portals automatically.")
+    target=st.text_input("Scholarship / university / application name")
+    material=st.selectbox("What should I prepare?",["Personal statement / SOP","Motivation letter","CV / resume","Application email","Research proposal outline","Application form answer drafts","Document checklist","Recommendation request email","Other"])
+    prompt=st.text_area("Requirements, prompt, word limit, or instructions",height=160)
+    if st.button("Prepare draft",type="primary"):
+        st.session_state.draft=ai_response(f"Prepare a high-quality draft for {target}. Material: {material}. Instructions: {prompt}. Use this profile: {json.dumps(profile,ensure_ascii=False)}. Do not invent experiences, awards, grades, or facts. Use [NEED USER INPUT] placeholders where facts are missing. Include a short verification checklist.")
+        st.session_state.draft_name=target
+        st.session_state.draft_type=material
+    if st.session_state.get("draft"):
+        st.subheader("Draft for your review")
+        st.text_area("Editable draft",st.session_state.draft,height=400,key="editable_draft")
+        approved=st.checkbox("I reviewed this draft and approve saving it as a working document.")
+        if approved and st.button("Save approved draft"):
+            table_insert("applications",{"application_name":st.session_state.get("draft_name","Application"),"status":"Draft prepared — user review","material_type":st.session_state.get("draft_type",""),"draft_text":st.session_state.get("editable_draft",st.session_state.draft),"updated_at":datetime.utcnow().isoformat()})
+            st.success("Draft saved to tracker. This does not submit an application.")
+
+elif page=="Application Tracker":
+    st.title("Application tracker")
+    with st.form("new_app"):
+        name=st.text_input("University / scholarship")
+        country=st.text_input("Country")
+        deadline=st.date_input("Deadline",value=date.today())
+        status=st.selectbox("Status",["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"])
+        notes=st.text_area("Notes / portal link / missing items")
+        save=st.form_submit_button("Add application")
+    if save:
+        table_insert("applications",{"application_name":name,"country":country,"deadline":deadline.isoformat(),"status":status,"notes":notes,"updated_at":datetime.utcnow().isoformat()})
+        st.success("Application added.")
+    apps=table_get("applications")
+    for a in apps:
+        with st.container(border=True):
+            st.write(f"**{a.get('application_name','Application')}** — {a.get('status','')}")
+            st.caption(f"Deadline: {a.get('deadline','')} | Country: {a.get('country','')}")
+            st.write(a.get("notes",""))
+            if a.get("id"):
+                newstatus=st.selectbox("Update status",["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"],key=f"status_{a['id']}",index=["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"].index(a.get("status","Researching")) if a.get("status","Researching") in ["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"] else 0)
+                if st.button("Save status",key=f"save_{a['id']}"): table_update("applications",a["id"],{"status":newstatus,"updated_at":datetime.utcnow().isoformat()}); st.rerun()
+
+elif page=="AI Study-Abroad Agent":
+    st.title("🤖 Your study-abroad AI agent")
+    st.caption("Research, planning, drafting, and checklists. You approve external actions.")
+    if "chat" not in st.session_state: st.session_state.chat=[]
+    for msg in st.session_state.chat:
+        with st.chat_message(msg["role"]): st.markdown(msg["content"])
+    user_prompt=st.chat_input("Ask ScholarPilot to research, plan, compare, or prepare something…")
+    if user_prompt:
+        st.session_state.chat.append({"role":"user","content":user_prompt})
+        context=f"Student profile: {json.dumps(profile,ensure_ascii=False)}\nSaved opportunities: {json.dumps(table_get('opportunities'),ensure_ascii=False)}\nApplications: {json.dumps(table_get('applications'),ensure_ascii=False)}"
+        answer=ai_response(context+"\nUser request: "+user_prompt)
+        st.session_state.chat.append({"role":"assistant","content":answer})
+        st.rerun()
+
+elif page=="Settings / Admin":
+    st.title("Settings & admin")
+    st.write("Account:",user_email())
+    st.write("AI configured:",bool(OPENAI_API_KEY))
+    st.write("Live web search configured:",bool(TAVILY_API_KEY))
+    st.write("Storage bucket:",DOC_BUCKET)
+    if user_email().lower() in ADMIN_EMAILS:
+        st.success("Admin account recognized. This starter admin panel shows configuration; it does not expose other users' private data.")
     else:
-        st.info("Admin tools are restricted. Set ADMIN_EMAILS in Streamlit Secrets to your admin email address.")
-    st.markdown("**Premium membership — groundwork only**")
-    st.write("Premium plans, billing, and paid access are not activated. Before charging users, integrate a payment provider, server-side entitlement checks, terms, refund policy, and secure webhook handling.")
-    st.markdown("**Feature status**")
-    st.write("- Scholarship directory and filters: included (curated, not live)")
-    st.write("- University directory: included (starter list)")
-    st.write("- Profile and preliminary eligibility checklist: included")
-    st.write("- Application tracking and in-app deadline review: included")
-    st.write("- AI writing helper: works after adding OpenAI key to Streamlit Secrets")
-    st.write("- Document upload: requires private bucket and user-scoped Storage policies")
-    st.write("- Automatic email/push reminders, live scholarship API, global admin dashboard, and payments: require external services and setup")
-
-st.divider()
-st.caption("ScholarPilot AI is a planning tool, not an admissions authority. Verify every eligibility rule, deadline, and funding detail on official websites. Students remain responsible for reviewing and submitting applications.")
+        st.info("Admin tools are restricted. Set ADMIN_EMAILS in Streamlit Secrets to recognize an administrator.")
+    st.subheader("Privacy & safety")
+    st.write("Never put API secrets in GitHub or chat. Use Streamlit Secrets. Review every generated application. Check official provider pages for eligibility, deadlines, and final submission.")
