@@ -32,6 +32,8 @@ alter table public.profiles
   add column if not exists goals text,
   add column if not exists constraints text,
   add column if not exists contact_email text,
+  add column if not exists grades_type text,
+  add column if not exists language_test text,
   add column if not exists updated_at timestamptz not null default now();
 
 -- Saved research results.

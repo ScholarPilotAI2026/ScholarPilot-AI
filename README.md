@@ -15,9 +15,9 @@ This project researches, matches, organizes and prepares application materials. 
 ## Deploy
 1. Keep your existing GitHub repo and Streamlit Cloud app.
 2. Replace the repo's `app.py` with this one and commit.
-3. Add/update dependencies in `requirements.txt`.
+3. Add/update dependencies in `requirements.txt` (the upgraded profile uses `pycountry` for a full country list).
 4. In Supabase SQL Editor, run `supabase_setup.sql`. It uses `ADD COLUMN IF NOT EXISTS` for profile expansion.
-5. Confirm `private-documents` storage bucket is private and policies are installed.
+5. Confirm the `user-documents` storage bucket is private and policies are installed. The app defaults to this bucket; if your Streamlit Secrets sets `SUPABASE_DOC_BUCKET`, use that exact bucket name and make sure matching private Storage policies exist.
 6. In Streamlit Cloud → App → Settings → Secrets, set:
    - `SUPABASE_URL`
    - `SUPABASE_ANON_KEY` (publishable/anon client key only)
@@ -37,7 +37,7 @@ Tavily API provides search results; AI summarizes them and must distinguish sour
 The Storage bucket must remain private. Files are stored under `{auth.uid()}/...`; signed links expire quickly. Upload only documents you are comfortable storing in the configured service and review the service privacy/security terms.
 
 ## Current Supabase profile fields
-The app supports the original fields (`full_name`, `country`, `study_level`, `field_of_study`, `destinations`) plus expanded profile fields. SQL migration adds these columns.
+The app supports guided profile selections for nationality, residence, education, target degree, field, destinations, funding preference, grade format, graduation year, and language test, plus existing free-text details. Run the updated `supabase_setup.sql` to add the `grades_type` and `language_test` fields.
 
 ## Troubleshooting
 - `Profile save failed`: run SQL setup and ensure RLS policies are active.
