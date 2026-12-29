@@ -5,7 +5,22 @@ from pathlib import Path
 import streamlit as st
 from supabase import create_client, Client
 
-st.set_page_config(page_title="ScholarPilot AI", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="ScholarPilot AI | 2027", page_icon="🎓", layout="wide")
+st.markdown("""<style>
+.stApp{background:radial-gradient(ellipse at 10% 0%,#172033 0%,#090b10 50%,#050609 100%);color:#edf2fa}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#10141d,#080a0f);border-right:1px solid #252b39}
+.block-container{max-width:1440px;padding-top:2rem}
+h1{font-weight:800!important;letter-spacing:-.035em}
+[data-testid="stMetric"],[data-testid="stVerticalBlockBorderWrapper"]{background:#111722;border:1px solid #293345;border-radius:16px;padding:1rem}
+.stButton>button,.stFormSubmitButton>button{border-radius:12px;min-height:2.7rem;font-weight:650;transition:all .16s ease}
+.stButton>button:hover,.stFormSubmitButton>button:hover{transform:translateY(-1px);border-color:var(--sp-accent);box-shadow:0 5px 20px #0005}
+.sp-hero{padding:1.7rem;border:1px solid #293345;border-radius:20px;background:linear-gradient(120deg,#141c2b,#0d1119);margin-bottom:1.2rem}
+.sp-kicker{color:var(--sp-accent);font-weight:750;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem}
+.sp-muted{color:#9eabc0}
+</style>""",unsafe_allow_html=True)
+theme=st.sidebar.selectbox("Accent theme",["Black + Electric Blue","Black + Crimson Red","Black + Gold Yellow"],key="sp_theme")
+accent={"Black + Electric Blue":"#4d9cff","Black + Crimson Red":"#ff465e","Black + Gold Yellow":"#f4c542"}[theme]
+st.markdown(f"<style>:root{{--sp-accent:{accent};}}</style>",unsafe_allow_html=True)
 
 # ---------- Configuration ----------
 def get_secret(name, default=""):
@@ -163,65 +178,97 @@ if page=="Overview":
     st.markdown("**Workflow:** Profile → Secure document vault → Search & match → Prepare paperwork → Review → Your approval → Submit through provider portal.")
 
 elif page=="My Student Profile":
-    st.title("Student profile — enter once, reuse everywhere")
-    with st.form("profile_form"):
-        full_name=st.text_input("Full name",profile.get("full_name",""))
-        email=st.text_input("Contact email",user_email())
-        nationality=st.text_input("Nationality",profile.get("country","Pakistan"))
-        residence=st.text_input("Current country of residence",profile.get("residence","Pakistan"))
-        study_level=st.selectbox("Target degree",["Bachelor's","Master's","PhD","Postdoctoral","Diploma/Certificate","Other"],index=["Bachelor's","Master's","PhD","Postdoctoral","Diploma/Certificate","Other"].index(profile.get("study_level","Master's")) if profile.get("study_level","Master's") in ["Bachelor's","Master's","PhD","Postdoctoral","Diploma/Certificate","Other"] else 1)
-        current_education=st.text_input("Current/last qualification",profile.get("current_education",""))
-        grades=st.text_input("Grades / GPA / percentage",profile.get("grades",""))
-        graduation_year=st.text_input("Graduation year",profile.get("graduation_year",""))
-        field=st.text_input("Intended field / major",profile.get("field_of_study",""))
-        destinations=st.text_input("Preferred destination countries (comma separated)",profile.get("destinations","Germany, UK, USA"))
-        budget=st.text_input("Annual budget / financial need",profile.get("budget",""))
-        language=st.text_input("Language scores (IELTS/TOEFL/etc.)",profile.get("language_scores",""))
-        experience=st.text_area("Work, research, volunteering, awards, achievements",profile.get("experience",""))
+    st.markdown('<div class="sp-hero"><div class="sp-kicker">Your profile · one place, reused everywhere</div><h1>Student profile</h1><p class="sp-muted">Guided choices make scholarship matching easier. Save once and reuse your information.</p></div>',unsafe_allow_html=True)
+    try:
+        import pycountry
+        COUNTRIES=sorted([x.name for x in pycountry.countries])
+    except Exception:
+        COUNTRIES=["Afghanistan","Albania","Algeria","Argentina","Australia","Austria","Azerbaijan","Bangladesh","Belgium","Brazil","Canada","China","Denmark","Egypt","Finland","France","Germany","India","Indonesia","Iran","Iraq","Ireland","Italy","Japan","Malaysia","Netherlands","New Zealand","Nigeria","Norway","Pakistan","Poland","Portugal","Qatar","Saudi Arabia","South Africa","South Korea","Spain","Sweden","Switzerland","Turkey","United Arab Emirates","United Kingdom","United States"]
+    EDUCATION=["SSC / Matric","HSSC / FSc / Intermediate","Diploma / Associate degree","Bachelor's degree","Master's degree","MPhil / MS","PhD","Postdoctoral","Other"]
+    DEGREES=["Bachelor's","Master's","MPhil / MS","PhD","Postdoctoral","Diploma / Certificate","Short course","Other"]
+    FIELDS=["Computer Science & IT","Engineering","Medicine & Health Sciences","Business & Management","Economics & Finance","Natural Sciences","Mathematics & Statistics","Social Sciences","Arts & Humanities","Law & International Relations","Education","Agriculture & Food Sciences","Architecture & Design","Media & Communication","Environmental Studies","Other"]
+    TESTS=["None yet","IELTS","TOEFL iBT","Duolingo English Test","PTE Academic","Cambridge English","Other"]
+    FUNDING=["Fully funded","Full tuition scholarship","Partial tuition scholarship","Stipend / living-cost support","Any funding","Self-funded"]
+    def idx(opts,val): return opts.index(val) if val in opts else 0
+    with st.form("profile_form_2027"):
+        st.subheader("Identity & location")
+        full_name=st.text_input("Full legal name",profile.get("full_name",""))
+        email=st.text_input("Contact email",profile.get("contact_email",user_email()))
+        nationality=st.selectbox("Nationality",COUNTRIES,index=idx(COUNTRIES,profile.get("country","Pakistan")))
+        residence=st.selectbox("Current country of residence",COUNTRIES,index=idx(COUNTRIES,profile.get("residence","Pakistan")))
+        st.subheader("Education")
+        current_education=st.selectbox("Current / highest qualification",EDUCATION,index=idx(EDUCATION,profile.get("current_education","HSSC / FSc / Intermediate")))
+        study_level=st.selectbox("Target degree",DEGREES,index=idx(DEGREES,profile.get("study_level","Master's")))
+        grades_type=st.selectbox("Grade format",["Percentage (%)","GPA (4.0 scale)","CGPA (10.0 scale)","Letter grades","Other"],index=idx(["Percentage (%)","GPA (4.0 scale)","CGPA (10.0 scale)","Letter grades","Other"],profile.get("grades_type","Percentage (%)")))
+        grades=st.text_input("Grades / GPA",profile.get("grades",""))
+        years=["Not sure"]+[str(y) for y in range(1990,2036)]
+        graduation_year=st.selectbox("Expected / completed graduation year",years,index=idx(years,str(profile.get("graduation_year","Not sure"))))
+        st.subheader("Study goals & preferences")
+        field=st.selectbox("Intended field / major",FIELDS,index=idx(FIELDS,profile.get("field_of_study","Computer Science & IT")))
+        destinations=st.multiselect("Preferred destination countries",COUNTRIES,default=[x.strip() for x in profile.get("destinations","Germany, UK, USA").split(",") if x.strip() in COUNTRIES])
+        budget=st.selectbox("Funding preference",FUNDING,index=idx(FUNDING,profile.get("budget","Fully funded")))
+        language_test=st.selectbox("Language test",TESTS,index=idx(TESTS,profile.get("language_test","None yet")))
+        language_scores=st.text_input("Score / planned test date",profile.get("language_scores",""))
+        experience=st.text_area("Work, research, volunteering, awards & achievements",profile.get("experience",""))
         goals=st.text_area("Study goals and career plan",profile.get("goals",""))
-        constraints=st.text_area("Other constraints/preferences (family, timing, online/offline, etc.)",profile.get("constraints",""))
-        submitted=st.form_submit_button("Save my profile",type="primary")
+        constraints=st.text_area("Other preferences or constraints",profile.get("constraints",""))
+        submitted=st.form_submit_button("Save complete profile",type="primary")
+    filled=sum(bool(x) for x in [full_name,email,nationality,residence,current_education,study_level,grades,field,destinations,budget,goals])
+    st.progress(filled/11,text=f"Profile completeness · {filled}/11 key details")
     if submitted:
-        row={"user_id":user_id(),"full_name":full_name,"country":nationality,"study_level":study_level,"field_of_study":field,"destinations":destinations,
-             "residence":residence,"current_education":current_education,"grades":grades,"graduation_year":graduation_year,"budget":budget,
-             "language_scores":language,"experience":experience,"goals":goals,"constraints":constraints,"contact_email":email,"updated_at":datetime.utcnow().isoformat()}
-        ok=table_upsert("profiles",row)
-        if ok: st.success("Profile saved. New fields require the included SQL schema to be installed.")
-        else: st.warning("Profile save did not complete. Run the project SQL setup and verify Supabase policies.")
+        row={"user_id":user_id(),"full_name":full_name,"country":nationality,"study_level":study_level,"field_of_study":field,"destinations":", ".join(destinations),"residence":residence,"current_education":current_education,"grades":grades,"grades_type":grades_type,"graduation_year":graduation_year,"budget":budget,"language_test":language_test,"language_scores":language_scores,"experience":experience,"goals":goals,"constraints":constraints,"contact_email":email,"updated_at":datetime.utcnow().isoformat()}
+        if table_upsert("profiles",row): st.success("Profile saved and ready to reuse.")
+        else: st.error("Profile save failed. Check Supabase schema and profile policies.")
 
 elif page=="Document Vault":
-    st.title("🔐 Secure document vault")
-    st.info("Documents are stored in a private Supabase bucket. Database policies restrict document records and file paths to your account.")
-    st.write("Upload PDFs, images, and office files. ScholarPilot stores them in a user-specific path; it does not automatically submit them to universities.")
-    up=st.file_uploader("Choose a document", type=["pdf","png","jpg","jpeg","doc","docx","txt"])
-    category=st.selectbox("Document type",["Passport / ID","Transcript","Degree certificate","CV / Resume","Language test","Recommendation letter","Statement of Purpose","Financial proof","Other"])
-    label=st.text_input("Display name (optional)")
-    if up and st.button("Upload securely",type="primary"):
-        if not sb: st.error("Supabase unavailable.")
-        else:
-            path=f"{user_id()}/{uuid.uuid4().hex}_{Path(up.name).name}"
-            try:
-                sb.storage.from_(DOC_BUCKET).upload(path,up.getvalue(),{"content-type":up.type or "application/octet-stream","upsert":"false"})
-                saved = table_insert("documents",{"filename":up.name,"file_name":up.name,"display_name":label or up.name,"category":category,"storage_path":path,"mime_type":up.type,"created_at":datetime.utcnow().isoformat()})
-                if saved:
-                    st.success("Uploaded. File is stored privately under your account.")
-                else:
-                    sb.storage.from_(DOC_BUCKET).remove([path])
-                    st.error("The file upload was cancelled because its database record could not be saved. Please try again.")
-            except Exception as e: st.error(f"Upload failed. Check bucket and storage policies: {e}")
-    docs=table_get("documents")
-    st.subheader("My documents")
-    for d in docs:
+    st.markdown('<div class="sp-hero"><div class="sp-kicker">Private document center</div><h1>Document vault</h1><p class="sp-muted">Ready-made upload slots. Upload, download, replace, and delete without choosing document categories manually.</p></div>',unsafe_allow_html=True)
+    st.caption(f"Private Supabase bucket: {DOC_BUCKET} · PDF, PNG, JPG, DOC, DOCX, TXT")
+    education=(profile.get("current_education") or "").lower()
+    slots=[("passport","Passport / national ID","Identity document"),("ssc_marksheet","SSC / Matric marksheet","School record"),("ssc_certificate","SSC / Matric certificate","School record"),("fsc_marksheet","FSc / HSSC marksheet","Intermediate record"),("fsc_certificate","FSc / HSSC certificate","Intermediate record")]
+    if any(x in education for x in ["bachelor","master","mphil","phd","postdoctoral"]): slots += [("bachelor_transcript","Bachelor's transcript / marksheets","Higher education"),("bachelor_certificate","Bachelor's degree certificate","Higher education")]
+    if any(x in education for x in ["master","mphil","phd","postdoctoral"]): slots += [("master_transcript","Master's transcript","Higher education"),("master_certificate","Master's degree certificate","Higher education")]
+    slots += [("cv","CV / Resume","Application material"),("language_test","IELTS / TOEFL / language certificate","Language proof"),("recommendation","Recommendation letter(s)","Application material"),("sop","Statement of Purpose / Motivation Letter","Application material"),("financial_proof","Financial proof / sponsor documents","Finance"),("photo","Passport-size photo","Identity"),("other","Other supporting documents","Additional")]
+    docs=table_get("documents"); byslot={}
+    for d in docs: byslot.setdefault(d.get("category","other"),[]).append(d)
+    count=sum(bool(byslot.get(k)) for k,_,_ in slots)
+    st.progress(count/len(slots),text=f"{count} of {len(slots)} document categories uploaded")
+    for key,title,hint in slots:
         with st.container(border=True):
-            st.write(f"**{d.get('display_name') or d.get('file_name')}** · {d.get('category','Other')}")
-            st.caption(f"Added: {d.get('created_at','')} | {d.get('file_name','')}")
-            if st.button("Create temporary download link",key=f"dl_{d.get('id')}"):
+            st.markdown(f"**{title}**")
+            st.caption(hint)
+            for doc in byslot.get(key,[]):
+                st.success(doc.get("display_name") or doc.get("file_name","Uploaded"))
+                x,y=st.columns(2)
+                if x.button("Download",key=f"dl_{doc.get('id')}"):
+                    try:
+                        signed=sb.storage.from_(DOC_BUCKET).create_signed_url(doc["storage_path"],60); url=signed.get("signedURL") or signed.get("signedUrl")
+                        if url: st.link_button("Secure link (60 sec)",url)
+                        else: st.error("Could not create link.")
+                    except Exception as e: st.error(f"Download failed: {e}")
+                if y.button("Delete",key=f"del_{doc.get('id')}"): st.session_state[f"confirm_{doc.get('id')}"]=True
+                if st.session_state.get(f"confirm_{doc.get('id')}"):
+                    st.warning("Permanently delete this file?")
+                    yes,no=st.columns(2)
+                    if yes.button("Confirm delete",key=f"yes_{doc.get('id')}",type="primary"):
+                        try:
+                            sb.storage.from_(DOC_BUCKET).remove([doc["storage_path"]])
+                            sb.table("documents").delete().eq("id",doc["id"]).eq("user_id",user_id()).execute()
+                            st.session_state.pop(f"confirm_{doc.get('id')}",None); st.success("Deleted."); st.rerun()
+                        except Exception as e: st.error(f"Delete failed; database record was kept. {e}")
+                    if no.button("Cancel",key=f"no_{doc.get('id')}"): st.session_state.pop(f"confirm_{doc.get('id')}",None); st.rerun()
+            upload=st.file_uploader(f"Upload {title}",type=["pdf","png","jpg","jpeg","doc","docx","txt"],key=f"up_{key}")
+            label=st.text_input("Optional file label",key=f"label_{key}")
+            if upload and st.button(f"Save {title}",key=f"save_{key}",type="primary"):
+                path=f"{user_id()}/{uuid.uuid4().hex}_{Path(upload.name).name}"
                 try:
-                    signed=sb.storage.from_(DOC_BUCKET).create_signed_url(d["storage_path"],60)
-                    url=signed.get("signedURL") or signed.get("signedUrl")
-                    if url: st.link_button("Download (expires in 60 seconds)",url)
-                    else: st.error("Could not create signed link.")
-                except Exception as e: st.error(f"Download link failed: {e}")
+                    sb.storage.from_(DOC_BUCKET).upload(path,upload.getvalue(),{"content-type":upload.type or "application/octet-stream","upsert":"false"})
+                    ok=table_insert("documents",{"filename":upload.name,"file_name":upload.name,"display_name":label or upload.name,"category":key,"storage_path":path,"mime_type":upload.type,"created_at":datetime.utcnow().isoformat()})
+                    if ok: st.success("Uploaded securely."); st.rerun()
+                    else: sb.storage.from_(DOC_BUCKET).remove([path]); st.error("Upload rolled back because metadata could not be saved.")
+                except Exception as e: st.error(f"Upload failed. Check bucket and Storage policies: {e}")
+    with st.expander("Legacy uploads"):
+        for d in docs:
+            if d.get("category") not in [k for k,_,_ in slots]: st.write(f"• {d.get('display_name') or d.get('file_name')} — {d.get('category','Other')}")
 
 elif page=="Find Scholarships & Universities":
     st.title("🌍 Global opportunity search")
