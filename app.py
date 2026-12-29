@@ -173,7 +173,7 @@ def auth_page():
     st.subheader("Your AI study-abroad planning agent")
     if not sb:
         st.error("Connect Supabase first. Add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit Secrets.")
-        st.code('SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"\\nSUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_OR_ANON_KEY"')
+        st.code('SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"\nSUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_OR_ANON_KEY"')
         st.stop()
     tab1, tab2 = st.tabs(["Sign in", "Create account"])
     with tab1:
