@@ -75,6 +75,7 @@ SUPABASE_URL = get_secret("SUPABASE_URL")
 SUPABASE_KEY = get_secret("SUPABASE_ANON_KEY")
 OPENAI_API_KEY = get_secret("OPENAI_API_KEY")
 TAVILY_API_KEY = get_secret("TAVILY_API_KEY")
+SCHOLARPILOT_AGENT_SECRET = get_secret("SCHOLARPILOT_AGENT_SECRET")
 DOC_BUCKET = get_secret("SUPABASE_DOC_BUCKET", "user-documents")
 ADMIN_EMAILS = [x.strip().lower() for x in get_secret("ADMIN_EMAILS", "").split(",") if x.strip()]
 
@@ -165,6 +166,24 @@ def web_search(query):
         return {"error":"Tavily search timed out. Check your internet connection and try again."}
     except Exception as e:
         return {"error":f"Tavily connection error: {type(e).__name__}. Check app logs if this continues."}
+
+def run_background_agent():
+    """Trigger the Supabase background matcher with a shared secret; never expose service-role credentials."""
+    if not SCHOLARPILOT_AGENT_SECRET:
+        return {"error":"Background agent trigger is not configured yet. Add SCHOLARPILOT_AGENT_SECRET in Streamlit Secrets and set the same secret in Supabase Edge Function secrets."}
+    try:
+        import requests
+        response=requests.post(
+            f"{SUPABASE_URL.rstrip('/')}/functions/v1/scholarpilot-background-agent",
+            headers={"Content-Type":"application/json","x-agent-secret":SCHOLARPILOT_AGENT_SECRET},
+            json={"source":"user_button"},
+            timeout=90,
+        )
+        if not response.ok:
+            return {"error":f"Agent returned HTTP {response.status_code}: {response.text[:600]}"}
+        return response.json()
+    except Exception as e:
+        return {"error":f"Could not contact background agent: {type(e).__name__}"}
 
 def official_search_prompt(query, profile):
     return f"""Find study-abroad scholarships/universities matching this student.
@@ -289,6 +308,15 @@ if page=="Overview":
     else:
         st.success("Profile saved. Upload your documents, then run a worldwide scholarship match.")
     st.info("Scholarship alerts and approval prompts can appear in your in-app Notifications message center.")
+    if st.button("🤖 Run worldwide scholarship matching now",type="primary"):
+        if not profile:
+            st.warning("Complete and save your student profile first.")
+        else:
+            with st.spinner("ScholarPilot is searching and matching opportunities for all saved profiles…"):
+                agent_result=run_background_agent()
+            if agent_result.get("error"): st.error(agent_result["error"])
+            else: st.success(f"Background search finished. New opportunities: {agent_result.get('new_opportunities',0)} · Alerts sent: {agent_result.get('alerts_sent',0)}")
+            st.rerun()
     st.markdown("**Workflow:** Profile → Secure document vault → Search & match → Prepare paperwork → Review → Your approval → Submit through provider portal.")
 
 elif page=="My Student Profile":
