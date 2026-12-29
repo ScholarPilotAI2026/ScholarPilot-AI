@@ -396,6 +396,10 @@ elif page=="Find Scholarships & Universities":
         if results and "error" not in results:
             st.session_state.search_results=results
             st.session_state.search_query=query
+            try:
+                found=len(results.get("results",[]))
+                table_insert("notifications",{"title":f"Scholarship search finished · {found} web results","message":f"ScholarPilot completed a live search for: {query}. Open Find Scholarships & Universities to review the AI summary and source links. Check each official source before applying.","kind":"search_result","is_read":False,"created_at":datetime.utcnow().isoformat()})
+            except Exception: pass
         elif results and "error" in results: st.warning("Live search error: "+results["error"])
         else:
             st.info((results or {}).get("error", "Live search returned no results. Try a more specific query."))
