@@ -38,6 +38,19 @@ input::placeholder,textarea::placeholder{color:#aab7ca!important;opacity:1}
 [data-testid="stFileUploader"] section,[data-testid="stFileUploader"] section>div{background:#101827!important;color:#f8fafc!important;border-color:#53627a!important}
 [data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span,[data-testid="stFileUploader"] button{color:#f8fafc!important}
 [data-testid="stWidgetLabel"] p,[data-testid="stWidgetLabel"] label{color:#f1f5f9!important;font-weight:650!important}
+
+/* Unified dark theme for profile widgets and upload controls */
+[data-testid="stWidget"] input,[data-testid="stWidget"] textarea{background-color:#101827!important;color:#f8fafc!important;border:1px solid #53627a!important;-webkit-text-fill-color:#f8fafc!important}
+[data-testid="stWidget"] [data-baseweb="select"]>div,[data-testid="stWidget"] [data-baseweb="input"]>div,[data-testid="stWidget"] [data-baseweb="textarea"]>div,[data-testid="stWidget"] [data-baseweb="datepicker"]>div{background:#101827!important;color:#f8fafc!important;border:1px solid #53627a!important}
+[data-testid="stWidget"] [data-baseweb="select"] div,[data-testid="stWidget"] [data-baseweb="select"] span{color:#f8fafc!important}
+[data-testid="stWidget"] [data-baseweb="checkbox"] label,[data-testid="stWidget"] [data-baseweb="radio"] label{color:#f1f5f9!important}
+[data-testid="stWidget"] [data-baseweb="slider"] [role="slider"]{background:var(--sp-accent)!important}
+[data-testid="stFileUploader"] button{background:#1b2637!important;color:#f8fafc!important;border:1px solid #53627a!important;border-radius:10px!important;font-weight:700!important}
+[data-testid="stFileUploader"] button:hover{background:#26364b!important;border-color:var(--sp-accent)!important}
+[data-testid="stFileUploader"] [data-testid="stFileUploaderDropzone"]{background:#101827!important;border:1px dashed #53627a!important;color:#f8fafc!important}
+[data-testid="stFileUploader"] [data-testid="stFileUploaderDropzone"] *{color:#f1f5f9!important}
+[data-testid="stDateInput"] button,[data-testid="stTimeInput"] button{background:#1b2637!important;color:#f8fafc!important}
+[data-testid="stWidget"] [data-baseweb="select"] svg{fill:#f8fafc!important}
 </style>""",unsafe_allow_html=True)
 theme=st.sidebar.selectbox("Accent theme",["Black + Electric Blue","Black + Crimson Red","Black + Gold Yellow"],key="sp_theme")
 accent={"Black + Electric Blue":"#4d9cff","Black + Crimson Red":"#ff465e","Black + Gold Yellow":"#f4c542"}[theme]
