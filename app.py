@@ -39,6 +39,10 @@ input::placeholder,textarea::placeholder{color:#aab7ca!important;opacity:1}
 [data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span,[data-testid="stFileUploader"] button{color:#f8fafc!important}
 [data-testid="stWidgetLabel"] p,[data-testid="stWidgetLabel"] label{color:#f1f5f9!important;font-weight:650!important}
 
+/* Extra high-contrast coverage for Streamlit profile form wrappers */
+[data-testid="stTextInput"]>div,[data-testid="stTextArea"]>div,[data-testid="stNumberInput"]>div,[data-testid="stDateInput"]>div{background:#101827!important;border-color:#53627a!important}
+[data-testid="stWidget"] [data-baseweb="select"]>div,[data-testid="stWidget"] [data-baseweb="input"]>div,[data-testid="stWidget"] [data-baseweb="textarea"]>div{background:#101827!important;color:#f8fafc!important}
+[data-testid="stWidget"] [data-baseweb="tag"]{background:#26364b!important;color:#fff!important}
 /* Unified dark theme for profile widgets and upload controls */
 [data-testid="stWidget"] input,[data-testid="stWidget"] textarea{background-color:#101827!important;color:#f8fafc!important;border:1px solid #53627a!important;-webkit-text-fill-color:#f8fafc!important}
 [data-testid="stWidget"] [data-baseweb="select"]>div,[data-testid="stWidget"] [data-baseweb="input"]>div,[data-testid="stWidget"] [data-baseweb="textarea"]>div,[data-testid="stWidget"] [data-baseweb="datepicker"]>div{background:#101827!important;color:#f8fafc!important;border:1px solid #53627a!important}
@@ -254,8 +258,13 @@ if not current_user():
 # ---------- Navigation ----------
 st.sidebar.title("🎓 ScholarPilot AI")
 st.sidebar.caption(f"Signed in: {user_email()}")
-pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Settings / Admin"]
+pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
 page=st.sidebar.radio("Workspace", pages)
+try:
+    unread_count=len([n for n in (sb.table("notifications").select("id").eq("user_id",user_id()).eq("is_read",False).execute().data or [])])
+except Exception:
+    unread_count=0
+st.sidebar.info(f"🔔 Notifications · {unread_count} unread")
 if st.sidebar.button("Sign out"):
     try: sb.auth.sign_out()
     except: pass
@@ -274,7 +283,12 @@ if page=="Overview":
     c1.metric("Saved opportunities",len(table_get("opportunities")))
     c2.metric("Applications",len(table_get("applications")))
     c3.metric("Documents",len(table_get("documents")))
-    st.info("Start by completing your student profile and uploading documents. AI matching improves as your profile becomes more complete.")
+    if not profile:
+        st.warning("Welcome! Start by completing your student profile so ScholarPilot can personalize your search.")
+        if st.button("Start guided student profile",type="primary"): st.session_state["_go_profile"]=True; st.rerun()
+    else:
+        st.success("Profile saved. Upload your documents, then run a worldwide scholarship match.")
+    st.info("Scholarship alerts and approval prompts can appear in your in-app Notifications message center.")
     st.markdown("**Workflow:** Profile → Secure document vault → Search & match → Prepare paperwork → Review → Your approval → Submit through provider portal.")
 
 elif page=="My Student Profile":
@@ -452,6 +466,27 @@ elif page=="Application Tracker":
             if a.get("id"):
                 newstatus=st.selectbox("Update status",["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"],key=f"status_{a['id']}",index=["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"].index(a.get("status","Researching")) if a.get("status","Researching") in ["Researching","Shortlisted","Documents needed","Drafting","Ready for my approval","Submitted by me","Interview","Offer received","Rejected","Withdrawn"] else 0)
                 if st.button("Save status",key=f"save_{a['id']}"): table_update("applications",a["id"],{"status":newstatus,"updated_at":datetime.utcnow().isoformat()}); st.rerun()
+
+elif page=="Notifications":
+    st.title("🔔 Notifications & messages")
+    st.caption("Scholarship matches, reminders, and approval requests appear here.")
+    try:
+        notices=sb.table("notifications").select("*").eq("user_id",user_id()).order("created_at",desc=True).limit(100).execute().data or []
+    except Exception:
+        notices=[]
+        st.warning("Notification storage is not ready. Run the updated supabase_setup.sql in Supabase SQL Editor.")
+    if not notices: st.info("No messages yet. Complete your profile and run a scholarship search to start.")
+    for n in notices:
+        with st.container(border=True):
+            st.subheader(n.get("title","ScholarPilot message"))
+            st.write(n.get("message",""))
+            st.caption(n.get("created_at",""))
+            if not n.get("is_read") and n.get("id") and st.button("Mark as read",key="read_notice_"+n["id"]):
+                try: sb.table("notifications").update({"is_read":True}).eq("id",n["id"]).eq("user_id",user_id()).execute(); st.rerun()
+                except Exception as e: st.error(f"Could not update message: {e}")
+    if notices and st.button("Mark all as read"):
+        try: sb.table("notifications").update({"is_read":True}).eq("user_id",user_id()).execute(); st.rerun()
+        except Exception as e: st.error(f"Could not update messages: {e}")
 
 elif page=="AI Study-Abroad Agent":
     st.title("🤖 Your study-abroad AI agent")
