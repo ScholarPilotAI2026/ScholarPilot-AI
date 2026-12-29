@@ -45,3 +45,14 @@ The app supports guided profile selections for nationality, residence, education
 - AI disabled: add OpenAI key in Streamlit Secrets.
 - Search not live: add Tavily key in Streamlit Secrets.
 - Login email confirmation: verify email or adjust Supabase Auth email-confirmation settings as desired.
+
+
+## Account recovery and credential changes
+The app includes a **Forgot your password?** email recovery request on the sign-in screen and signed-in Settings controls to change password or request an email-address change. Supabase sends email-change confirmations; the new address is not active until its confirmation step completes.
+
+For the password-reset email to return users to the app's secure reset screen:
+1. In Supabase Dashboard → Authentication → URL Configuration, set **Site URL** to the deployed Streamlit app URL: \`https://scholarpilot-ai-pbepw7zei9hxlazvz6r3xb.streamlit.app/\` and allow that URL as a redirect.
+2. In Authentication → Email Templates → **Reset Password**, use a link that passes the recovery token hash back to Streamlit, e.g.:
+   \`<a href="{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>\`
+3. Save the template and ensure Supabase Auth email delivery is configured. Users request a reset, open the email link, then set a new password in ScholarPilot.
+
