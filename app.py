@@ -7,20 +7,30 @@ from supabase import create_client, Client
 
 st.set_page_config(page_title="ScholarPilot AI | 2027", page_icon="🎓", layout="wide")
 st.markdown("""<style>
-.stApp{background:radial-gradient(ellipse at 10% 0%,#172033 0%,#090b10 50%,#050609 100%);color:#edf2fa}
+:root{color-scheme:dark;--sp-text:#f8fafc;--sp-muted:#d0d8e5;--sp-accent:#4d9cff}
+.stApp{background:radial-gradient(ellipse at 10% 0%,#172033 0%,#090b10 50%,#050609 100%);color:var(--sp-text)}
+.stApp,.stApp p,.stApp li,.stApp label,.stApp span,.stApp div{color:inherit}
 [data-testid="stSidebar"]{background:linear-gradient(180deg,#10141d,#080a0f);border-right:1px solid #252b39}
+[data-testid="stSidebar"] *{color:#f1f5f9!important}
 .block-container{max-width:1440px;padding-top:2rem}
-h1{font-weight:800!important;letter-spacing:-.035em}
+h1,h2,h3,h4{font-weight:800!important;letter-spacing:-.035em;color:#fff!important}
+p,li,.stMarkdown,.stCaption,.sp-muted{color:#d0d8e5!important}
+small,[data-testid="stCaptionContainer"]{color:#c0cad9!important}
 [data-testid="stMetric"],[data-testid="stVerticalBlockBorderWrapper"]{background:#111722;border:1px solid #293345;border-radius:16px;padding:1rem}
-.stButton>button,.stFormSubmitButton>button{border-radius:12px;min-height:2.7rem;font-weight:650;transition:all .16s ease}
-.stButton>button:hover,.stFormSubmitButton>button:hover{transform:translateY(-1px);border-color:var(--sp-accent);box-shadow:0 5px 20px #0005}
+[data-testid="stMetricLabel"],[data-testid="stMetricValue"]{color:#f8fafc!important}
+input,textarea,[data-baseweb="select"] *{color:#f8fafc!important}
+input::placeholder,textarea::placeholder{color:#aab7ca!important;opacity:1}
+.stButton>button,.stFormSubmitButton>button{border-radius:12px;min-height:2.7rem;font-weight:700;transition:all .16s ease;background:#1b2637;color:#fff;border:1px solid #4b5d77}
+.stButton>button:hover,.stFormSubmitButton>button:hover{transform:translateY(-1px);border-color:var(--sp-accent);box-shadow:0 5px 20px #0005;color:#fff}
+[data-testid="stAlert"]{color:#fff}
+[data-testid="stProgress"] label{color:#f1f5f9!important}
 .sp-hero{padding:1.7rem;border:1px solid #293345;border-radius:20px;background:linear-gradient(120deg,#141c2b,#0d1119);margin-bottom:1.2rem}
 .sp-kicker{color:var(--sp-accent);font-weight:750;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem}
-.sp-muted{color:#9eabc0}
+.sp-muted{color:#d0d8e5!important}
 </style>""",unsafe_allow_html=True)
 theme=st.sidebar.selectbox("Accent theme",["Black + Electric Blue","Black + Crimson Red","Black + Gold Yellow"],key="sp_theme")
 accent={"Black + Electric Blue":"#4d9cff","Black + Crimson Red":"#ff465e","Black + Gold Yellow":"#f4c542"}[theme]
-st.markdown(f"<style>:root{{--sp-accent:{accent};}}</style>",unsafe_allow_html=True)
+st.markdown(f"<style>:root{{--sp-accent:{accent};}} .sp-kicker{{color:{accent}!important;}}</style>",unsafe_allow_html=True)
 
 # ---------- Configuration ----------
 def get_secret(name, default=""):
