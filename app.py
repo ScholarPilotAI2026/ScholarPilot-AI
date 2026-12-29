@@ -160,26 +160,44 @@ def auth_page():
     st.subheader("Your AI study-abroad planning agent")
     if not sb:
         st.error("Connect Supabase first. Add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit Secrets.")
-        st.code('SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"\nSUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_OR_ANON_KEY"')
+        st.code('SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"\\nSUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_OR_ANON_KEY"')
         st.stop()
     tab1, tab2 = st.tabs(["Sign in", "Create account"])
     with tab1:
         email=st.text_input("Email", key="login_email")
         password=st.text_input("Password", type="password", key="login_password")
-        if st.button("Sign in", type="primary"):
+        if st.button("Sign in", type="primary", key="signin_btn"):
             try:
-                res=sb.auth.sign_in_with_password({"email":email,"password":password})
+                res=sb.auth.sign_in_with_password({"email":email.strip(),"password":password})
                 st.session_state.user=res.user.model_dump() if hasattr(res.user,"model_dump") else {"id":res.user.id,"email":res.user.email}
                 st.rerun()
             except Exception as e: st.error(f"Sign-in failed: {e}")
+        with st.expander("Forgot your password?"):
+            st.write("Enter your account email and Supabase will send a secure password-reset email.")
+            recovery_email=st.text_input("Account email",key="recovery_email")
+            if st.button("Send password reset email",key="recovery_send"):
+                if not recovery_email.strip():
+                    st.warning("Enter your email address first.")
+                else:
+                    try:
+                        sb.auth.reset_password_for_email(recovery_email.strip())
+                        st.success("If this email belongs to an account, a password-reset email has been sent. Check your inbox and spam folder, then follow the secure link.")
+                    except Exception as e:
+                        st.error(f"Could not request password reset: {e}")
     with tab2:
         email2=st.text_input("Email address", key="signup_email")
         password2=st.text_input("Create password (8+ characters)", type="password", key="signup_password")
-        if st.button("Create account"):
-            try:
-                res=sb.auth.sign_up({"email":email2,"password":password2})
-                st.success("Account created. Check your email if confirmation is enabled, then sign in.")
-            except Exception as e: st.error(f"Sign-up failed: {e}")
+        password_confirm=st.text_input("Confirm password",type="password",key="signup_confirm_password")
+        if st.button("Create account",key="signup_btn"):
+            if len(password2)<8:
+                st.warning("Use a password with at least 8 characters.")
+            elif password2!=password_confirm:
+                st.warning("The passwords do not match.")
+            else:
+                try:
+                    res=sb.auth.sign_up({"email":email2.strip(),"password":password2})
+                    st.success("Account created. Check your email to confirm your address if confirmation is enabled, then sign in.")
+                except Exception as e: st.error(f"Sign-up failed: {e}")
 
 if not current_user():
     auth_page()
@@ -404,6 +422,35 @@ elif page=="AI Study-Abroad Agent":
 elif page=="Settings / Admin":
     st.title("Settings & admin")
     st.write("Account:",user_email())
+    st.subheader("Account security")
+    st.caption("Update your credentials securely. Supabase may ask you to confirm email changes from your inbox.")
+    with st.expander("Change password"):
+        new_password=st.text_input("New password (8+ characters)",type="password",key="account_new_password")
+        confirm_password=st.text_input("Confirm new password",type="password",key="account_confirm_password")
+        if st.button("Update password",key="account_update_password"):
+            if len(new_password)<8:
+                st.warning("Use a password with at least 8 characters.")
+            elif new_password!=confirm_password:
+                st.warning("The passwords do not match.")
+            else:
+                try:
+                    sb.auth.update_user({"password":new_password})
+                    st.success("Password updated successfully. Use your new password next time you sign in.")
+                    st.session_state.account_new_password=""
+                    st.session_state.account_confirm_password=""
+                except Exception as e: st.error(f"Password update failed: {e}")
+    with st.expander("Change account email"):
+        new_email=st.text_input("New email address",key="account_new_email")
+        if st.button("Request email change",key="account_update_email"):
+            if not new_email.strip():
+                st.warning("Enter the new email address.")
+            elif new_email.strip().lower()==user_email().lower():
+                st.info("That is already your current email address.")
+            else:
+                try:
+                    sb.auth.update_user({"email":new_email.strip()})
+                    st.success("Email change requested. Follow the confirmation email(s) Supabase sends before the new address becomes active.")
+                except Exception as e: st.error(f"Email change failed: {e}")
     st.write("AI configured:",bool(OPENAI_API_KEY))
     st.write("Live web search configured:",bool(TAVILY_API_KEY))
     st.write("Storage bucket:",DOC_BUCKET)
