@@ -146,3 +146,22 @@ create policy "ScholarPilot users delete own files" on storage.objects
  );
 
 -- Row-level security keeps every account's records private.
+
+
+-- Persistent in-app message center: private notifications per user.
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null,
+  message text not null,
+  kind text not null default 'info',
+  is_read boolean not null default false,
+  action_url text,
+  created_at timestamptz not null default now()
+);
+alter table public.notifications enable row level security;
+drop policy if exists "Users manage own notifications" on public.notifications;
+create policy "Users manage own notifications" on public.notifications
+ for all to authenticated
+ using ((select auth.uid()) = user_id)
+ with check ((select auth.uid()) = user_id);
