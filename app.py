@@ -27,6 +27,17 @@ input::placeholder,textarea::placeholder{color:#aab7ca!important;opacity:1}
 .sp-hero{padding:1.7rem;border:1px solid #293345;border-radius:20px;background:linear-gradient(120deg,#141c2b,#0d1119);margin-bottom:1.2rem}
 .sp-kicker{color:var(--sp-accent);font-weight:750;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem}
 .sp-muted{color:#d0d8e5!important}
+
+/* Force readable contrast in every form field, including login and file labels */
+[data-testid="stTextInput"] input,[data-testid="stTextArea"] textarea,[data-testid="stNumberInput"] input,[data-testid="stDateInput"] input,[data-testid="stTimeInput"] input{background:#101827!important;color:#f8fafc!important;border:1px solid #53627a!important;caret-color:#fff!important}
+[data-testid="stTextInput"] input:focus,[data-testid="stTextArea"] textarea:focus{border-color:var(--sp-accent)!important;box-shadow:0 0 0 1px var(--sp-accent)!important}
+[data-testid="stTextInput"] input:-webkit-autofill,[data-testid="stTextInput"] input:-webkit-autofill:hover,[data-testid="stTextInput"] input:-webkit-autofill:focus{-webkit-text-fill-color:#f8fafc!important;box-shadow:0 0 0 1000px #101827 inset!important}
+[data-baseweb="select"]>div{background:#101827!important;border-color:#53627a!important;color:#f8fafc!important}
+[data-baseweb="select"] input,[data-baseweb="select"] span,[data-baseweb="select"] div{color:#f8fafc!important}
+[data-baseweb="popover"],[role="listbox"],[role="option"]{background:#101827!important;color:#f8fafc!important}
+[data-testid="stFileUploader"] section,[data-testid="stFileUploader"] section>div{background:#101827!important;color:#f8fafc!important;border-color:#53627a!important}
+[data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span,[data-testid="stFileUploader"] button{color:#f8fafc!important}
+[data-testid="stWidgetLabel"] p,[data-testid="stWidgetLabel"] label{color:#f1f5f9!important;font-weight:650!important}
 </style>""",unsafe_allow_html=True)
 theme=st.sidebar.selectbox("Accent theme",["Black + Electric Blue","Black + Crimson Red","Black + Gold Yellow"],key="sp_theme")
 accent={"Black + Electric Blue":"#4d9cff","Black + Crimson Red":"#ff465e","Black + Gold Yellow":"#f4c542"}[theme]
