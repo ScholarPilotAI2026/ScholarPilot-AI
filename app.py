@@ -58,10 +58,14 @@ st.markdown(f"<style>:root{{--sp-accent:{accent};}} .sp-kicker{{color:{accent}!i
 
 # ---------- Configuration ----------
 def get_secret(name, default=""):
+    """Read a Streamlit secret first, then environment; trim accidental spaces/newlines."""
     try:
-        return st.secrets.get(name, os.getenv(name, default))
+        value = st.secrets.get(name, None)
     except Exception:
-        return os.getenv(name, default)
+        value = None
+    if value is None or str(value).strip() == "":
+        value = os.getenv(name, default)
+    return str(value or default).strip()
 
 SUPABASE_URL = get_secret("SUPABASE_URL")
 SUPABASE_KEY = get_secret("SUPABASE_ANON_KEY")
@@ -138,14 +142,25 @@ def ai_response(prompt, system="You are ScholarPilot AI, a careful study-abroad 
 
 def web_search(query):
     if not TAVILY_API_KEY:
-        return None
+        return {"error":"Tavily key is missing. In Streamlit Cloud → ScholarPilot AI → Settings → Secrets, add TAVILY_API_KEY = \"your_key\" (without any section header), save, then reboot."}
     try:
         import requests
-        r=requests.post("https://api.tavily.com/search", json={"api_key":TAVILY_API_KEY,"query":query,"search_depth":"advanced","max_results":8,"include_answer":True}, timeout=30)
-        r.raise_for_status()
+        r=requests.post(
+            "https://api.tavily.com/search",
+            json={"api_key":TAVILY_API_KEY,"query":query,"search_depth":"advanced","max_results":8,"include_answer":True},
+            timeout=30
+        )
+        if r.status_code in (401,403):
+            return {"error":"Tavily rejected the key (401/403). Check that it is current, copied fully, and has access; replace it in Streamlit Secrets and reboot."}
+        if r.status_code == 429:
+            return {"error":"Tavily rate limit or quota reached (429). Check your Tavily plan/usage and try again later."}
+        if not r.ok:
+            return {"error":f"Tavily request failed (HTTP {r.status_code}). Check Tavily service/usage and try again."}
         return r.json()
+    except requests.exceptions.Timeout:
+        return {"error":"Tavily search timed out. Check your internet connection and try again."}
     except Exception as e:
-        return {"error":str(e)}
+        return {"error":f"Tavily connection error: {type(e).__name__}. Check app logs if this continues."}
 
 def official_search_prompt(query, profile):
     return f"""Find study-abroad scholarships/universities matching this student.
@@ -357,7 +372,7 @@ elif page=="Document Vault":
 
 elif page=="Find Scholarships & Universities":
     st.title("🌍 Global opportunity search")
-    st.caption("Live search requires TAVILY_API_KEY. Without it, the AI can help with known information but results are not live or exhaustive.")
+    st.caption("Live search uses Tavily. If it fails, the app will show a specific configuration, key, quota, or connection hint.")
     query=st.text_input("What should I find?",placeholder="Fully funded Master's scholarships in Germany for computer science, Pakistani applicants")
     kind=st.radio("Search type",["Scholarships","Universities","Both"],horizontal=True)
     if st.button("Search global opportunities",type="primary") and query:
@@ -369,7 +384,7 @@ elif page=="Find Scholarships & Universities":
             st.session_state.search_query=query
         elif results and "error" in results: st.warning("Live search error: "+results["error"])
         else:
-            st.info("Live web search key is not configured. Add TAVILY_API_KEY in Streamlit Secrets to enable sourced search.")
+            st.info((results or {}).get("error", "Live search returned no results. Try a more specific query."))
         source_text=json.dumps(results,ensure_ascii=False) if results and "error" not in results else "No live results available."
         answer=ai_response(official_search_prompt(query,p)+"\n\nWeb search results:\n"+source_text)
         st.session_state.search_answer=answer
