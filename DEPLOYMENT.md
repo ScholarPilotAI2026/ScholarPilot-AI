@@ -53,7 +53,7 @@ Enable the `pg_cron` and `pg_net` extensions in Supabase Database → Extensions
 - `scholarpilot_agent_url`: `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
 - `scholarpilot_agent_secret`: same long random value as `SCHOLARPILOT_AGENT_SECRET` in Streamlit and the Edge Function
 
-Then run this SQL to schedule one daily run at 06:00 UTC. If your Vault stores differ, adapt the secret lookup to your Vault view:
+The daily Cron job has already been created in the connected Supabase project for 06:00 UTC. It checks for both Vault secrets each run and only calls the function once they are present. For another Supabase project, run the schedule SQL below. In the current project, do not create a duplicate job.
 
 ```sql
 select cron.schedule(
@@ -77,3 +77,15 @@ select cron.unschedule('scholarpilot-daily-global-search');
 ```
 
 Background discovery only runs for profiles with a saved target degree and study field. Each match is a web lead: users must verify eligibility and deadlines on the provider's official site. Application submission remains manual and requires the student's own approval/identity verification.
+
+
+### Finish agent secret wiring (required once)
+1. Generate a long random secret on your own device (do not send it in ChatGPT or GitHub).
+2. Add the same value as `SCHOLARPILOT_AGENT_SECRET` in Streamlit Cloud → ScholarPilot AI → Settings → Secrets.
+3. Add the same value in Supabase → Edge Functions → `scholarpilot-background-agent` → Secrets as `SCHOLARPILOT_AGENT_SECRET`. Add `TAVILY_API_KEY` there too, and `OPENAI_API_KEY` if you want AI summaries.
+4. In Supabase Dashboard → Vault, create these two secrets:
+   - Name: `scholarpilot_agent_url`, value: `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
+   - Name: `scholarpilot_agent_secret`, value: the same long random secret from step 1
+5. The scheduled daily job is enabled at 06:00 UTC. Once Vault and function secrets match, the job can call the background agent. The app's manual Run button can also trigger it.
+
+The function has been deployed and the daily Cron job is active, but the secure shared secret and provider keys must be set in the dashboards above before it can successfully search in the background. No API keys should be committed to this repository.
