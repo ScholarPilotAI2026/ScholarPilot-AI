@@ -202,8 +202,12 @@ elif page=="Document Vault":
             path=f"{user_id()}/{uuid.uuid4().hex}_{Path(up.name).name}"
             try:
                 sb.storage.from_(DOC_BUCKET).upload(path,up.getvalue(),{"content-type":up.type or "application/octet-stream","upsert":"false"})
-                table_insert("documents",{"file_name":up.name,"display_name":label or up.name,"category":category,"storage_path":path,"mime_type":up.type,"created_at":datetime.utcnow().isoformat()})
-                st.success("Uploaded. File is stored privately under your account.")
+                saved = table_insert("documents",{"filename":up.name,"file_name":up.name,"display_name":label or up.name,"category":category,"storage_path":path,"mime_type":up.type,"created_at":datetime.utcnow().isoformat()})
+                if saved:
+                    st.success("Uploaded. File is stored privately under your account.")
+                else:
+                    sb.storage.from_(DOC_BUCKET).remove([path])
+                    st.error("The file upload was cancelled because its database record could not be saved. Please try again.")
             except Exception as e: st.error(f"Upload failed. Check bucket and storage policies: {e}")
     docs=table_get("documents")
     st.subheader("My documents")
