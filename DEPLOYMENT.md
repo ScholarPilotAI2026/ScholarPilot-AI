@@ -1,35 +1,35 @@
-# Deployment guide
+# ScholarPilot AI deployment guide
 
-## Streamlit Cloud
-1. Upload/commit `app.py` and `requirements.txt` to your repository.
-2. Add `supabase_setup.sql` to repo for reference, then run its contents in Supabase SQL Editor.
-3. Open Streamlit Cloud app settings → Secrets and add (TOML):
+## Streamlit Community Cloud
+1. Deploy this repository with `app.py` as the main file.
+2. Open app settings -> Secrets and add the TOML below.
+3. Save and reboot the app.
+
 ```toml
-SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
-SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co"
+SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_LEGACY_ANON_KEY"
+SUPABASE_DOC_BUCKET = "user-documents"
 OPENAI_API_KEY = "YOUR_OPENAI_API_KEY"
 TAVILY_API_KEY = "YOUR_TAVILY_API_KEY"
-SUPABASE_DOC_BUCKET = "private-documents"
-ADMIN_EMAILS = "admin@example.com"
+ADMIN_EMAILS = ""
 ```
-4. Save secrets, reboot app.
 
-## Get optional API keys
-- OpenAI: https://platform.openai.com/api-keys (AI drafting, matching, and assistant)
-- Tavily: https://tavily.com/ (live web search)
+## Supabase database setup
+1. Open your Supabase project -> SQL Editor -> New query.
+2. Paste the complete contents of `supabase_setup.sql` and run it.
+3. The script creates/updates the tables used by the app and a private `user-documents` bucket.
+4. In Supabase Authentication settings, check whether email confirmation is enabled. If enabled, confirm your email before signing in.
 
-## Supabase
-- Project URL and publishable/anon key: Supabase Project Settings → API.
-- Run `supabase_setup.sql` in SQL Editor.
-- Storage bucket `private-documents` must be private.
-- Do not use service_role key in Streamlit.
+Use only the Supabase publishable key (or legacy anon key). Never put a service_role/secret key in this app or GitHub.
+
+## Optional API services
+- OpenAI API key: https://platform.openai.com/api-keys
+- Tavily API key: https://tavily.com/
+
+OpenAI enables AI drafting and the study-abroad assistant. Tavily enables live scholarship and university web search. Both are optional; Supabase sign-in, profile, document vault and tracker do not require them.
 
 ## Use the app
-1. Sign up/sign in.
-2. Complete My Student Profile.
-3. Upload docs in Document Vault.
-4. Search globally and save opportunities.
-5. Analyze eligibility.
-6. Prepare materials in Application Workbench.
-7. Review and approve drafts; track applications.
-8. Submit on official portal yourself unless a verified provider integration explicitly supports submission.
+Sign up/sign in -> complete your student profile -> upload private documents -> search opportunities -> review eligibility -> prepare drafts -> track applications. The app does not submit applications to external university portals.
+
+## Privacy
+Database Row Level Security restricts records to their owner. The Storage bucket is private and file access is restricted to each authenticated user's UUID folder. Never commit API secrets or share passwords/verification codes.
