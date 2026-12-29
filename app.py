@@ -154,6 +154,19 @@ Search request: {query}
 Return structured concise results: opportunity/university name, country, degree level, field, funding, eligibility, deadline (say unknown if unverified), official application/source URL, documents needed, match rationale, and verification notes.
 Prioritize official university, government, and scholarship-provider sources. Never invent deadlines or eligibility. If search results are provided, base facts on them and flag anything not confirmed."""
 
+# Handle a Supabase recovery link that returns token_hash/type in the app URL.
+try:
+    recovery_token=st.query_params.get("token_hash")
+    recovery_type=st.query_params.get("type")
+    if recovery_token and recovery_type=="recovery" and sb:
+        verified=sb.auth.verify_otp({"token_hash":recovery_token,"type":"recovery"})
+        recovery_user=verified.user
+        st.session_state.user=recovery_user.model_dump() if hasattr(recovery_user,"model_dump") else {"id":recovery_user.id,"email":recovery_user.email}
+        st.session_state["password_recovery_mode"]=True
+        st.query_params.clear()
+except Exception as recovery_error:
+    st.error("This password reset link is invalid or expired. Request a fresh reset email and try again.")
+
 # ---------- Auth ----------
 def auth_page():
     st.title("🎓 ScholarPilot AI")
@@ -198,6 +211,26 @@ def auth_page():
                     res=sb.auth.sign_up({"email":email2.strip(),"password":password2})
                     st.success("Account created. Check your email to confirm your address if confirmation is enabled, then sign in.")
                 except Exception as e: st.error(f"Sign-up failed: {e}")
+
+if st.session_state.get("password_recovery_mode") and current_user():
+    st.title("🔐 Reset your ScholarPilot password")
+    st.write("Choose a new password to finish recovering your account.")
+    recovery_new=st.text_input("New password (8+ characters)",type="password",key="recovery_new_password")
+    recovery_confirm=st.text_input("Confirm new password",type="password",key="recovery_confirm_password")
+    if st.button("Save new password",type="primary",key="recovery_save_password"):
+        if len(recovery_new)<8:
+            st.warning("Use a password with at least 8 characters.")
+        elif recovery_new!=recovery_confirm:
+            st.warning("The passwords do not match.")
+        else:
+            try:
+                sb.auth.update_user({"password":recovery_new})
+                st.session_state["password_recovery_mode"]=False
+                st.success("Password reset successfully. You can now use your new password.")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Could not reset password: {e}")
+    st.stop()
 
 if not current_user():
     auth_page()
