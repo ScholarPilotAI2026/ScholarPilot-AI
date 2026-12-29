@@ -18,7 +18,7 @@ SUPABASE_URL = get_secret("SUPABASE_URL")
 SUPABASE_KEY = get_secret("SUPABASE_ANON_KEY")
 OPENAI_API_KEY = get_secret("OPENAI_API_KEY")
 TAVILY_API_KEY = get_secret("TAVILY_API_KEY")
-DOC_BUCKET = get_secret("SUPABASE_DOC_BUCKET", "private-documents")
+DOC_BUCKET = get_secret("SUPABASE_DOC_BUCKET", "user-documents")
 ADMIN_EMAILS = [x.strip().lower() for x in get_secret("ADMIN_EMAILS", "").split(",") if x.strip()]
 
 def sb_client():
@@ -30,7 +30,11 @@ def sb_client():
         st.error(f"Supabase configuration error: {e}")
         return None
 
-sb = sb_client()
+# Keep a client per browser session so the user's JWT survives Streamlit reruns.
+# Do not cache one global authenticated client shared by different users.
+if "_scholarpilot_sb" not in st.session_state:
+    st.session_state["_scholarpilot_sb"] = sb_client()
+sb = st.session_state["_scholarpilot_sb"]
 
 def current_user():
     return st.session_state.get("user")
@@ -141,6 +145,7 @@ if st.sidebar.button("Sign out"):
     try: sb.auth.sign_out()
     except: pass
     st.session_state.user=None
+    st.session_state["_scholarpilot_sb"] = sb_client()
     st.rerun()
 
 profile_rows=table_get("profiles", {"user_id":user_id()})
@@ -186,7 +191,7 @@ elif page=="My Student Profile":
 
 elif page=="Document Vault":
     st.title("🔐 Secure document vault")
-    st.warning("Use private documents only. Supabase Storage bucket must be private and policies must restrict each user to their own folder. Avoid uploading sensitive documents until storage policies are configured.")
+    st.info("Documents are stored in a private Supabase bucket. Database policies restrict document records and file paths to your account.")
     st.write("Upload PDFs, images, and office files. ScholarPilot stores them in a user-specific path; it does not automatically submit them to universities.")
     up=st.file_uploader("Choose a document", type=["pdf","png","jpg","jpeg","doc","docx","txt"])
     category=st.selectbox("Document type",["Passport / ID","Transcript","Degree certificate","CV / Resume","Language test","Recommendation letter","Statement of Purpose","Financial proof","Other"])
