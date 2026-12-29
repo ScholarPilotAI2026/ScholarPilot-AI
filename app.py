@@ -274,11 +274,16 @@ if not current_user():
     auth_page()
     st.stop()
 
-# ---------- Navigation ----------
+# ---------- Navigation & guided onboarding ----------
+profile_rows=table_get("profiles", {"user_id":user_id()})
+profile=profile_rows[0] if profile_rows else {}
+docs_for_onboarding=table_get("documents")
+pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
+default_page=1 if not profile else (2 if not docs_for_onboarding else 0)
+if st.session_state.pop("_go_profile",False): default_page=1
 st.sidebar.title("🎓 ScholarPilot AI")
 st.sidebar.caption(f"Signed in: {user_email()}")
-pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
-page=st.sidebar.radio("Workspace", pages)
+page=st.sidebar.radio("Workspace", pages, index=default_page)
 try:
     unread_count=len([n for n in (sb.table("notifications").select("id").eq("user_id",user_id()).eq("is_read",False).execute().data or [])])
 except Exception:
@@ -290,9 +295,6 @@ if st.sidebar.button("Sign out"):
     st.session_state.user=None
     st.session_state["_scholarpilot_sb"] = sb_client()
     st.rerun()
-
-profile_rows=table_get("profiles", {"user_id":user_id()})
-profile=profile_rows[0] if profile_rows else {}
 
 # ---------- Pages ----------
 if page=="Overview":
@@ -307,6 +309,7 @@ if page=="Overview":
         if st.button("Start guided student profile",type="primary"): st.session_state["_go_profile"]=True; st.rerun()
     else:
         st.success("Profile saved. Upload your documents, then run a worldwide scholarship match.")
+        if not docs_for_onboarding: st.info("Next step: open Document Vault to upload the key application documents.")
     st.info("Scholarship alerts and approval prompts can appear in your in-app Notifications message center.")
     if st.button("🤖 Run worldwide scholarship matching now",type="primary"):
         if not profile:
