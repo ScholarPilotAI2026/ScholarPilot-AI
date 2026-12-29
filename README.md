@@ -56,3 +56,14 @@ For the password-reset email to return users to the app's secure reset screen:
    \`<a href="{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>\`
 3. Save the template and ensure Supabase Auth email delivery is configured. Users request a reset, open the email link, then set a new password in ScholarPilot.
 
+
+
+## Autonomous background scholarship discovery
+- Supabase Edge Function: `scholarpilot-background-agent` (deployed to the configured Supabase project)
+- Daily Supabase Cron job: `scholarpilot-daily-global-search` at 06:00 UTC (scheduled; only calls the agent once Vault secrets are configured)
+- The agent researches profiles with saved target degree and study field, stores source-linked web leads, and sends private in-app Notifications.
+- It does not certify eligibility, complete identity verification, or submit applications. The student reviews official sources and approves each application.
+- Setup details for Edge Function secrets, Streamlit shared trigger secret, Supabase Vault and cron: see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Mobile app store status
+The current production app is a responsive Streamlit web app. It is not yet a native iOS/Android app and should not be submitted to App Store / Google Play as-is. Store release requires a proper mobile client, app icons/screenshots, privacy policy and data deletion flows, push-notification integration, signing, store developer accounts, and device testing. See deployment notes before packaging.
