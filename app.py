@@ -158,6 +158,14 @@ def table_update(table, row_id, changes):
     if not sb or not user_id(): return False
     return safe_call(lambda: (sb.table(table).update(changes).eq("id", row_id).eq("user_id", user_id()).execute(), True)[1], False)
 
+def eligibility_label(details):
+    """Read the explicit assessment marker appended by the background agent."""
+    details = str(details or "")
+    for label in ("Likely eligible", "Needs verification", "Likely not eligible"):
+        if f"AUTOMATIC ELIGIBILITY REVIEW: {label}" in details:
+            return label
+    return "Not assessed yet"
+
 def ai_response(prompt, system="You are ScholarPilot AI, a careful study-abroad planning assistant. Be factual, cite official sources when available, distinguish verified facts from estimates, never claim an application was submitted unless a verified submission tool confirms it. Ask for user approval before external actions."):
     if not OPENAI_API_KEY:
         return "AI is not configured yet. Add OPENAI_API_KEY in Streamlit Secrets. Do not put secret keys in GitHub or share them in chat."
@@ -516,6 +524,18 @@ elif page=="My Scholarships":
         for o in saved:
             if filter_status!="All" and o.get("status","")!=filter_status: continue
             with st.container(border=True):
+                eligibility = eligibility_label(o.get("details", ""))
+                badge_colors = {
+                    "Likely eligible": ("#123d2b", "#86efac", "#22c55e"),
+                    "Needs verification": ("#493512", "#fde68a", "#eab308"),
+                    "Likely not eligible": ("#4a1d24", "#fda4af", "#f43f5e"),
+                    "Not assessed yet": ("#263244", "#dbeafe", "#64748b"),
+                }
+                badge_bg, badge_fg, badge_border = badge_colors[eligibility]
+                st.markdown(
+                    f'<div style="margin:0 0 .45rem 0"><span style="display:inline-block;padding:.32rem .7rem;border-radius:999px;background:{badge_bg};color:{badge_fg};border:1px solid {badge_border};font-size:.76rem;font-weight:800;letter-spacing:.035em">{eligibility.upper()}</span></div>',
+                    unsafe_allow_html=True,
+                )
                 st.subheader(o.get("title","Scholarship opportunity"))
                 st.caption("Status: "+o.get("status","New match"))
                 st.write(o.get("details","No details saved."))
