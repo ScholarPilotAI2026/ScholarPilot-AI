@@ -23,6 +23,13 @@ input::placeholder,textarea::placeholder{color:#aab7ca!important;opacity:1}
 .stButton>button,.stFormSubmitButton>button{border-radius:12px;min-height:2.7rem;font-weight:700;transition:all .16s ease;background:#1b2637;color:#fff;border:1px solid #4b5d77}
 .stButton>button:hover,.stFormSubmitButton>button:hover{transform:translateY(-1px);border-color:var(--sp-accent);box-shadow:0 5px 20px #0005;color:#fff}
 [data-testid="stAlert"]{color:#fff}
+/* Keep Streamlit alerts dark and high contrast */
+[data-testid="stAlert"],[data-testid="stAlert"]>div{background:#111827!important;border:1px solid #35445a!important;border-radius:14px!important;color:#f8fafc!important}
+[data-testid="stAlert"] p,[data-testid="stAlert"] span,[data-testid="stAlert"] div{color:#f8fafc!important}
+[data-testid="stNotification"],[data-testid="stToast"]{background:#111827!important;color:#f8fafc!important}
+[data-testid="stSelectbox"] [data-baseweb="select"]>div,[data-testid="stMultiSelect"] [data-baseweb="select"]>div{background:#101827!important;color:#f8fafc!important}
+[data-testid="stSelectbox"] [data-baseweb="select"] input,[data-testid="stMultiSelect"] [data-baseweb="select"] input{background:#101827!important;color:#f8fafc!important}
+[data-testid="stSelectbox"] [data-baseweb="select"] svg,[data-testid="stMultiSelect"] [data-baseweb="select"] svg{fill:#f8fafc!important}
 [data-testid="stProgress"] label{color:#f1f5f9!important}
 .sp-hero{padding:1.7rem;border:1px solid #293345;border-radius:20px;background:linear-gradient(120deg,#141c2b,#0d1119);margin-bottom:1.2rem}
 .sp-kicker{color:var(--sp-accent);font-weight:750;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem}
@@ -281,6 +288,7 @@ docs_for_onboarding=table_get("documents")
 pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
 default_page=1 if not profile else (2 if not docs_for_onboarding else 0)
 if st.session_state.pop("_go_profile",False): default_page=1
+if st.session_state.pop("_go_vault",False): default_page=2
 st.sidebar.title("🎓 ScholarPilot AI")
 st.sidebar.caption(f"Signed in: {user_email()}")
 page=st.sidebar.radio("Workspace", pages, index=default_page)
@@ -362,7 +370,10 @@ elif page=="My Student Profile":
     st.progress(filled/11,text=f"Profile completeness · {filled}/11 key details")
     if submitted:
         row={"user_id":user_id(),"full_name":full_name,"country":nationality,"study_level":study_level,"field_of_study":field,"destinations":", ".join(destinations),"residence":residence,"current_education":current_education,"grades":grades,"grades_type":grades_type,"graduation_year":graduation_year,"budget":budget,"language_test":language_test,"language_scores":language_scores,"experience":experience,"goals":goals,"constraints":constraints,"contact_email":email,"updated_at":datetime.utcnow().isoformat()}
-        if table_upsert("profiles",row): st.success("Profile saved and ready to reuse.")
+        if table_upsert("profiles",row):
+            st.success("Profile saved. Next, upload your application documents in the Document Vault.")
+            st.session_state["_go_vault"]=True
+            st.rerun()
         else: st.error("Profile save failed. Check Supabase schema and profile policies.")
 
 elif page=="Document Vault":
@@ -411,6 +422,20 @@ elif page=="Document Vault":
                     if ok: st.success("Uploaded securely."); st.rerun()
                     else: sb.storage.from_(DOC_BUCKET).remove([path]); st.error("Upload rolled back because metadata could not be saved.")
                 except Exception as e: st.error(f"Upload failed. Check bucket and Storage policies: {e}")
+    st.markdown("### Your next step")
+    if docs:
+        st.success(f"You have uploaded {len(docs)} document(s). You can start your scholarship matching search now.")
+    else:
+        st.info("Upload your documents here. When ready, use the button below to start your worldwide scholarship search.")
+    if st.button("🌍 START FINDING MY SCHOLARSHIPS",type="primary",key="vault_start_match"):
+        if not profile:
+            st.warning("Please complete your student profile first.")
+        else:
+            with st.spinner("ScholarPilot is searching worldwide and matching scholarships to your profile…"):
+                agent_result=run_background_agent()
+            if agent_result.get("error"): st.error(agent_result["error"])
+            else: st.success(f"Search finished. New opportunities: {agent_result.get('new_opportunities',0)}. Open Notifications and saved opportunities to review results.")
+
     with st.expander("Legacy uploads"):
         for d in docs:
             if d.get("category") not in [k for k,_,_ in slots]: st.write(f"• {d.get('display_name') or d.get('file_name')} — {d.get('category','Other')}")
