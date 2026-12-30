@@ -610,25 +610,61 @@ elif page=="Application Tracker":
 
 elif page=="Notifications":
     st.title("🔔 Notifications & messages")
-    st.caption("Scholarship matches, reminders, and approval requests appear here.")
+    st.caption("Open scholarship links directly from alerts, or view the saved opportunity in your scholarship list.")
     try:
         notices=sb.table("notifications").select("*").eq("user_id",user_id()).order("created_at",desc=True).limit(100).execute().data or []
     except Exception:
         notices=[]
         st.warning("Notification storage is not ready. Run the updated supabase_setup.sql in Supabase SQL Editor.")
-    if not notices: st.info("No messages yet. Complete your profile and run a scholarship search to start.")
+    saved_opportunities=table_get("opportunities")
+    if not notices:
+        st.info("No messages yet. Complete your profile and run a scholarship search to start.")
     for n in notices:
         with st.container(border=True):
             st.subheader(n.get("title","ScholarPilot message"))
             st.write(n.get("message",""))
-            st.caption(n.get("created_at",""))
+            created_text=str(n.get("created_at") or "")
+            st.caption(created_text)
+            # A notification may carry a direct URL. Only render safe web links.
+            action_url=str(n.get("action_url") or "").strip()
+            if action_url.startswith(("https://","http://")):
+                st.markdown(f"[Open related page]({action_url})")
+            # Background match alerts are batch notifications. Associate opportunities
+            # saved at or just before the alert time and expose each official source link.
+            related=[]
+            if n.get("kind")=="background_match" and created_text:
+                try:
+                    alert_time=datetime.fromisoformat(created_text.replace("Z","+00:00"))
+                    for opportunity in saved_opportunities:
+                        saved_text=str(opportunity.get("saved_at") or opportunity.get("created_at") or "")
+                        if not saved_text: continue
+                        saved_time=datetime.fromisoformat(saved_text.replace("Z","+00:00"))
+                        if 0 <= (alert_time-saved_time).total_seconds() <= 1800:
+                            related.append(opportunity)
+                except (TypeError,ValueError):
+                    related=[]
+            if related:
+                st.markdown("**Scholarships found in this alert**")
+                for opportunity in related:
+                    st.markdown(f"**{opportunity.get('title','Scholarship opportunity')}**")
+                    if opportunity.get("source_url","").startswith(("https://","http://")):
+                        st.markdown(f"[Open official scholarship page]({opportunity['source_url']})")
+                    st.caption("Open My Scholarships to review the full details and eligibility assessment.")
+            elif n.get("kind")=="background_match":
+                st.caption("This is a general scholarship alert. Open My Scholarships to see the opportunities saved from your searches.")
             if not n.get("is_read") and n.get("id") and st.button("Mark as read",key="read_notice_"+n["id"]):
-                try: sb.table("notifications").update({"is_read":True}).eq("id",n["id"]).eq("user_id",user_id()).execute(); st.rerun()
-                except Exception as e: st.error(f"Could not update message: {e}")
+                try:
+                    sb.table("notifications").update({"is_read":True}).eq("id",n["id"]).eq("user_id",user_id()).execute()
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Could not update message: {e}")
     if notices and st.button("Mark all as read"):
-        try: sb.table("notifications").update({"is_read":True}).eq("user_id",user_id()).execute(); st.rerun()
-        except Exception as e: st.error(f"Could not update messages: {e}")
-    if table_get("opportunities") and st.button("🎓 Open My Scholarships",type="primary",key="open_saved_from_notifications"):
+        try:
+            sb.table("notifications").update({"is_read":True}).eq("user_id",user_id()).execute()
+            st.rerun()
+        except Exception as e:
+            st.error(f"Could not update messages: {e}")
+    if saved_opportunities and st.button("🎓 Open My Scholarships",type="primary",key="open_saved_from_notifications"):
         st.session_state["_go_saved"]=True
         st.rerun()
 
