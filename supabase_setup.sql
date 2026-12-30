@@ -165,3 +165,17 @@ create policy "Users manage own notifications" on public.notifications
  for all to authenticated
  using ((select auth.uid()) = user_id)
  with check ((select auth.uid()) = user_id);
+
+-- API role grants: RLS policies above still restrict authenticated users to their own rows.
+-- Explicit grants are required for tables created outside Supabase's default migration flow.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on table
+  public.profiles,
+  public.opportunities,
+  public.applications,
+  public.documents,
+  public.saved_scholarships,
+  public.user_documents,
+  public.notifications
+  to authenticated;
+grant select, insert, update, delete on all tables in schema public to service_role;
