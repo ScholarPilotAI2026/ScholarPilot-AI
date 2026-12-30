@@ -314,7 +314,7 @@ if not current_user():
 profile_rows=table_get("profiles", {"user_id":user_id()})
 profile=profile_rows[0] if profile_rows else {}
 docs_for_onboarding=table_get("documents")
-pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","My Scholarships","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
+pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","My Scholarships","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Developer Assistant","Notifications","Settings / Admin"]
 default_page=1 if not profile else (2 if not docs_for_onboarding else 0)
 if st.session_state.pop("_go_profile",False): default_page=1
 if st.session_state.pop("_go_vault",False): default_page=2
@@ -645,6 +645,47 @@ elif page=="AI Study-Abroad Agent":
         answer=ai_response(context+"\nUser request: "+user_prompt)
         st.session_state.chat.append({"role":"assistant","content":answer})
         st.rerun()
+
+elif page=="Developer Assistant":
+    st.title("🛠️ ScholarPilot Developer Assistant")
+    st.caption("A private task desk for maintaining ScholarPilot AI. Requests are stored securely for the project maintainer.")
+    if user_email().lower() not in ADMIN_EMAILS:
+        st.warning("Developer tools are restricted. Add your own signed-in email to ADMIN_EMAILS in Streamlit Cloud → App → Settings → Secrets, then reboot.")
+        st.info("This page does not expose repository credentials or other students' data.")
+    else:
+        st.success("Developer account recognized.")
+        st.markdown("### Request a repair or improvement")
+        with st.form("developer_task_form", clear_on_submit=True):
+            task_title=st.text_input("Task title",placeholder="Fix scholarship notification links")
+            task_type=st.selectbox("Work type",["Bug fix","Feature improvement","UI / mobile","Security review","Performance","Testing","Other"])
+            task_priority=st.selectbox("Priority",["Normal","High","Urgent"])
+            task_description=st.text_area("Describe the problem or improvement",height=140,placeholder="What happens now? What should happen instead?")
+            task_submit=st.form_submit_button("Add to developer work queue",type="primary")
+        if task_submit:
+            if not task_title.strip() or not task_description.strip():
+                st.warning("Enter a title and describe the task.")
+            else:
+                try:
+                    sb.table("developer_tasks").insert({"user_id":user_id(),"title":task_title.strip(),"task_type":task_type,"priority":task_priority,"description":task_description.strip(),"status":"Queued","created_at":datetime.utcnow().isoformat(),"updated_at":datetime.utcnow().isoformat()}).execute()
+                    st.success("Task saved to your private developer queue.")
+                    st.rerun()
+                except Exception as e:
+                    st.error("Could not save task. Run the updated developer_tasks section in supabase_setup.sql first.")
+        st.markdown("### Work queue")
+        try:
+            tasks=sb.table("developer_tasks").select("*").eq("user_id",user_id()).order("created_at",desc=True).limit(50).execute().data or []
+            if not tasks:
+                st.info("No developer tasks yet.")
+            for task in tasks:
+                with st.container(border=True):
+                    st.write(f"**{task.get('title','Untitled task')}**")
+                    st.caption(f"{task.get('task_type','Other')} · {task.get('priority','Normal')} priority · {task.get('status','Queued')} · {task.get('created_at','')}")
+                    st.write(task.get("description",""))
+                    if task.get("result"):
+                        st.markdown("**Work report**")
+                        st.write(task["result"])
+        except Exception:
+            st.warning("Developer task storage is not ready. Run the updated supabase_setup.sql in Supabase SQL Editor.")
 
 elif page=="Settings / Admin":
     st.title("Settings & admin")
