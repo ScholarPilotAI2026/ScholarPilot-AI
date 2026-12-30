@@ -310,6 +310,7 @@ pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Uni
 default_page=1 if not profile else (2 if not docs_for_onboarding else 0)
 if st.session_state.pop("_go_profile",False): default_page=1
 if st.session_state.pop("_go_vault",False): default_page=2
+if st.session_state.pop("_go_saved",False): default_page=4
 st.sidebar.title("🎓 ScholarPilot AI")
 st.sidebar.caption(f"Signed in: {user_email()}")
 page=st.sidebar.radio("Workspace", pages, index=default_page)
@@ -607,6 +608,9 @@ elif page=="Notifications":
     if notices and st.button("Mark all as read"):
         try: sb.table("notifications").update({"is_read":True}).eq("user_id",user_id()).execute(); st.rerun()
         except Exception as e: st.error(f"Could not update messages: {e}")
+    if table_get("opportunities") and st.button("🎓 Open My Scholarships",type="primary",key="open_saved_from_notifications"):
+        st.session_state["_go_saved"]=True
+        st.rerun()
 
 elif page=="AI Study-Abroad Agent":
     st.title("🤖 Your study-abroad AI agent")
