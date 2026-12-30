@@ -62,6 +62,23 @@ input::placeholder,textarea::placeholder{color:#aab7ca!important;opacity:1}
 [data-testid="stFileUploader"] [data-testid="stFileUploaderDropzone"] *{color:#f1f5f9!important}
 [data-testid="stDateInput"] button,[data-testid="stTimeInput"] button{background:#1b2637!important;color:#f8fafc!important}
 [data-testid="stWidget"] [data-baseweb="select"] svg{fill:#f8fafc!important}
+
+/* Mobile dark mode: force native controls, select menus, date calendars, and popovers dark. */
+.stApp{color-scheme:dark!important}
+.stApp input,.stApp textarea,.stApp select,.stApp option{background-color:#101827!important;color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important;border-color:#53627a!important;color-scheme:dark!important}
+.stApp [data-testid^="st"] [data-baseweb="select"]>div,
+.stApp [data-testid^="st"] [data-baseweb="input"]>div,
+.stApp [data-testid^="st"] [data-baseweb="textarea"]>div,
+.stApp [data-testid^="st"] [data-baseweb="datepicker"]>div,
+.stApp [data-testid^="st"] [data-baseweb="calendar"]{background:#101827!important;color:#f8fafc!important;border-color:#53627a!important}
+.stApp [data-baseweb="popover"]>div,.stApp [data-baseweb="menu"]>div,
+.stApp [role="listbox"],.stApp [role="option"],.stApp [role="dialog"],
+.stApp [data-baseweb="calendar"] [role="grid"]{background:#101827!important;color:#f8fafc!important}
+.stApp [role="option"]:hover,.stApp [role="option"][aria-selected="true"],
+.stApp [data-baseweb="calendar"] button:hover{background:#26364b!important;color:#fff!important}
+.stApp [data-testid="stDateInput"] button,.stApp [data-testid="stTimeInput"] button,
+.stApp [data-baseweb="datepicker"] button{background:#1b2637!important;color:#f8fafc!important;border-color:#53627a!important}
+.stApp [data-testid="stWidget"] label,.stApp [data-testid="stWidgetLabel"] *{color:#f1f5f9!important}
 </style>""",unsafe_allow_html=True)
 theme=st.sidebar.selectbox("Accent theme",["Black + Electric Blue","Black + Crimson Red","Black + Gold Yellow"],key="sp_theme")
 accent={"Black + Electric Blue":"#4d9cff","Black + Crimson Red":"#ff465e","Black + Gold Yellow":"#f4c542"}[theme]
@@ -175,22 +192,26 @@ def web_search(query):
         return {"error":f"Tavily connection error: {type(e).__name__}. Check app logs if this continues."}
 
 def run_background_agent():
-    """Trigger the Supabase background matcher with a shared secret; never expose service-role credentials."""
-    if not SCHOLARPILOT_AGENT_SECRET:
-        return {"error":"Background agent trigger is not configured yet. Add SCHOLARPILOT_AGENT_SECRET in Streamlit Secrets and set the same secret in Supabase Edge Function secrets."}
+    """Trigger the matcher with the signed-in user's Supabase JWT; no shared secret needed."""
+    if not sb or not SUPABASE_URL or not SUPABASE_KEY:
+        return {"error":"Supabase connection is missing. Please sign in again and check the app's Supabase settings."}
     try:
         import requests
+        session = sb.auth.get_session()
+        access_token = getattr(session, "access_token", None) if session else None
+        if not access_token:
+            return {"error":"Your sign-in session expired. Sign out, sign in again, then retry scholarship matching."}
         response=requests.post(
             f"{SUPABASE_URL.rstrip('/')}/functions/v1/scholarpilot-background-agent",
-            headers={"Content-Type":"application/json","x-agent-secret":SCHOLARPILOT_AGENT_SECRET},
+            headers={"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":f"Bearer {access_token}"},
             json={"source":"user_button"},
             timeout=90,
         )
         if not response.ok:
-            return {"error":f"Agent returned HTTP {response.status_code}: {response.text[:600]}"}
+            return {"error":f"Agent returned HTTP {response.status_code}: {response.text[:600]}. If this persists, refresh your login and retry."}
         return response.json()
     except Exception as e:
-        return {"error":f"Could not contact background agent: {type(e).__name__}"}
+        return {"error":f"Could not contact background agent: {type(e).__name__}. Refresh your login and try again."}
 
 def official_search_prompt(query, profile):
     return f"""Find study-abroad scholarships/universities matching this student.
