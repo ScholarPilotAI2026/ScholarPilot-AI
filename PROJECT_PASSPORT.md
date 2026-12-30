@@ -166,3 +166,40 @@ When the user scans this passport and asks to continue:
 
 ---
 **Security reminder:** This repository is public. This passport intentionally contains architecture and non-secret configuration names only. Do not add student personal documents, account identifiers, emails, phone numbers, access tokens, API key values, service-role keys, or private database contents.
+
+
+## 14. Credential inventory and exact configuration locations
+This section records **credential names, non-secret project identifiers, and where each value is configured**. It intentionally does not contain secret values.
+
+### Non-secret project identifiers
+- Supabase project ref: `uikooufggwimriivirrx`
+- Supabase project URL: `https://uikooufggwimriivirrx.supabase.co`
+- Background Edge Function URL: `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
+- GitHub repository: `ScholarPilotAI2026/ScholarPilot-AI`
+- Streamlit app: `https://scholarpilot-ai-pbepw7zei9hxlazvz6r3xb.streamlit.app/`
+
+### Credential names and storage locations
+
+| Credential / setting name | Where to configure it | Purpose |
+|---|---|---|
+| `SUPABASE_URL` | Streamlit Cloud → app → Settings → Secrets | Supabase project endpoint |
+| `SUPABASE_ANON_KEY` | Streamlit Cloud → app → Settings → Secrets | Publishable/anon client key; never use service-role here |
+| `OPENAI_API_KEY` | Streamlit Secrets and Supabase Edge Function Secrets | AI drafting and eligibility assessment |
+| `TAVILY_API_KEY` | Streamlit Secrets and Supabase Edge Function Secrets | Live web search and page extraction |
+| `SUPABASE_DOC_BUCKET` | Streamlit Secrets | Storage bucket name; normally `user-documents` |
+| `SCHOLARPILOT_AGENT_SECRET` | Streamlit Secrets and Supabase Edge Function Secrets | Shared-secret authorization for the background agent, if enabled |
+| `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS.default` | Supabase-managed Edge Function environment only | Server-side database access; never put in Streamlit client settings, GitHub, QR, or chat |
+| `ADMIN_EMAILS` | Streamlit Secrets | Optional admin allowlist |
+| `scholarpilot_agent_url` | Supabase Vault | Cron target URL |
+| `scholarpilot_agent_secret` | Supabase Vault | Cron authorization secret; must match the configured agent secret |
+
+### Where to open the credential settings
+- Streamlit secrets: https://share.streamlit.io/ → select ScholarPilot AI → Settings → Secrets.
+- Supabase Edge Function secrets: https://supabase.com/dashboard/project/uikooufggwimriivirrx/functions/secrets
+- Supabase Vault: https://supabase.com/dashboard/project/uikooufggwimriivirrx/integrations/vault
+- Supabase Auth / project settings: https://supabase.com/dashboard/project/uikooufggwimriivirrx
+- OpenAI key management: https://platform.openai.com/api-keys
+- Tavily key management: https://app.tavily.com/
+
+### Safe credential handoff
+A future AI should tell the user which dashboard to open and which variable name to set, but should **not** ask the user to paste the secret into chat. The user should enter the value directly into the relevant dashboard. Never copy secrets into this public repository or QR-linked passport. If a secret is lost, retrieve/regenerate it in its provider dashboard; if exposed, rotate it. The Supabase publishable/anon key is designed for client use with RLS, but the service-role/secret key is highly privileged and must remain server-side.
