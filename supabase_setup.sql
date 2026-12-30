@@ -179,3 +179,27 @@ grant select, insert, update, delete on table
   public.notifications
   to authenticated;
 grant select, insert, update, delete on all tables in schema public to service_role;
+
+
+-- Private developer work queue. Only the authenticated owner can read or create their own tasks.
+create table if not exists public.developer_tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null,
+  task_type text not null default 'Other',
+  priority text not null default 'Normal',
+  description text not null,
+  status text not null default 'Queued',
+  result text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.developer_tasks enable row level security;
+drop policy if exists "Users manage own developer tasks" on public.developer_tasks;
+create policy "Users manage own developer tasks" on public.developer_tasks
+ for all to authenticated
+ using ((select auth.uid()) = user_id)
+ with check ((select auth.uid()) = user_id);
+grant select, insert, update, delete on table public.developer_tasks to authenticated;
+grant select, insert, update, delete on table public.developer_tasks to service_role;
+
