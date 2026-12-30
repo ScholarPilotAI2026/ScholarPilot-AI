@@ -418,7 +418,7 @@ elif page=="Document Vault":
                 path=f"{user_id()}/{uuid.uuid4().hex}_{Path(upload.name).name}"
                 try:
                     sb.storage.from_(DOC_BUCKET).upload(path,upload.getvalue(),{"content-type":upload.type or "application/octet-stream","upsert":"false"})
-                    ok=table_insert("documents",{"file_name":upload.name,"display_name":label or upload.name,"category":key,"storage_path":path,"mime_type":upload.type,"created_at":datetime.utcnow().isoformat()})
+                    ok=table_insert("documents",{"filename":upload.name,"file_name":upload.name,"display_name":label or upload.name,"category":key,"storage_path":path,"mime_type":upload.type,"created_at":datetime.utcnow().isoformat()})
                     if ok: st.success("Uploaded securely."); st.rerun()
                     else: sb.storage.from_(DOC_BUCKET).remove([path]); st.error("Upload rolled back because metadata could not be saved.")
                 except Exception as e: st.error(f"Upload failed. Check bucket and Storage policies: {e}")
