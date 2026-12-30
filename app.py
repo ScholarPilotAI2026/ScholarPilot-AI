@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 from supabase import create_client, Client
 
-st.set_page_config(page_title="ScholarPilot AI | 2027", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="ScholarPilot AI | 2027", page_icon="assets/scholarpilot_app_icon.png", layout="wide")
 st.markdown("""<style>
 :root{color-scheme:dark;--sp-text:#f8fafc;--sp-muted:#d0d8e5;--sp-accent:#4d9cff}
 .stApp{background:radial-gradient(ellipse at 10% 0%,#172033 0%,#090b10 50%,#050609 100%);color:var(--sp-text)}
