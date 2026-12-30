@@ -203,3 +203,20 @@ This section records **credential names, non-secret project identifiers, and whe
 
 ### Safe credential handoff
 A future AI should tell the user which dashboard to open and which variable name to set, but should **not** ask the user to paste the secret into chat. The user should enter the value directly into the relevant dashboard. Never copy secrets into this public repository or QR-linked passport. If a secret is lost, retrieve/regenerate it in its provider dashboard; if exposed, rotate it. The Supabase publishable/anon key is designed for client use with RLS, but the service-role/secret key is highly privileged and must remain server-side.
+
+
+## 15. Developer Assistant — first implementation milestone (31 Dec 2026)
+- Added a **Developer Assistant** page to the Streamlit navigation in `app.py`.
+- Added a private developer task queue table definition to `supabase_setup.sql`: `public.developer_tasks`.
+- The page is restricted to accounts listed in the Streamlit `ADMIN_EMAILS` secret.
+- Admin users can submit repair/improvement requests with task type, priority, and description. The page reads the task records for the signed-in owner only.
+- RLS is enabled and the policy scopes rows to `auth.uid() = user_id`; no other student's tasks or documents are exposed.
+- Latest implementation commits:
+  - `app.py`: `cc92229c38b0c5848876195b519a61b54b8b8184`
+  - `supabase_setup.sql`: `a6f06b98f22463f87a569fbbe532cde44c2e5009`
+- **Not yet an autonomous code-writing worker:** this first milestone is a secure in-app task desk only. It does not yet let the app agent read/write GitHub, execute tests, deploy code, or run continuously. Do not describe it as complete autonomous repair.
+- Required setup before the page can be used:
+  1. In Supabase SQL Editor, run the updated `supabase_setup.sql` (it adds the table without deleting existing data).
+  2. In Streamlit Cloud → ScholarPilot AI → Settings → Secrets, set `ADMIN_EMAILS` to the exact email used to sign into ScholarPilot, for example `ADMIN_EMAILS = "your-login-email@example.com"`.
+  3. Wait for Streamlit to redeploy, sign in again, and open **Developer Assistant**.
+- Next engineering milestone: build a server-side worker that polls queued tasks, uses a tightly scoped GitHub App installation token to create a branch/PR, runs automated tests, and reports status through private notifications. Do not put a GitHub token in browser code or public GitHub. Do not use a broad personal token if a GitHub App can provide narrower permissions. Keep destructive database operations, spending, and real external application submissions behind explicit approval.
