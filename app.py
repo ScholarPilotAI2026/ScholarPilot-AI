@@ -285,7 +285,7 @@ if not current_user():
 profile_rows=table_get("profiles", {"user_id":user_id()})
 profile=profile_rows[0] if profile_rows else {}
 docs_for_onboarding=table_get("documents")
-pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
+pages=["Overview","My Student Profile","Document Vault","Find Scholarships & Universities","My Scholarships","Eligibility & Matching","Application Workbench","Application Tracker","AI Study-Abroad Agent","Notifications","Settings / Admin"]
 default_page=1 if not profile else (2 if not docs_for_onboarding else 0)
 if st.session_state.pop("_go_profile",False): default_page=1
 if st.session_state.pop("_go_vault",False): default_page=2
@@ -443,7 +443,8 @@ elif page=="Document Vault":
 elif page=="Find Scholarships & Universities":
     st.title("🌍 Global opportunity search")
     st.caption("Live search uses Tavily. If it fails, the app will show a specific configuration, key, quota, or connection hint.")
-    query=st.text_input("What should I find?",placeholder="Fully funded Master's scholarships in Germany for computer science, Pakistani applicants")
+    profile_query=f"{profile.get('budget','fully funded')} {profile.get('study_level','scholarships')} scholarships in {profile.get('field_of_study','my field')} for {profile.get('country','international')} applicants; destinations {profile.get('destinations','worldwide')}"
+    query=st.text_input("What should I find?",value=profile_query,placeholder="Fully funded Master's scholarships in Germany for computer science, Pakistani applicants")
     kind=st.radio("Search type",["Scholarships","Universities","Both"],horizontal=True)
     if st.button("Search global opportunities",type="primary") and query:
         p=profile or {}
@@ -473,6 +474,44 @@ elif page=="Find Scholarships & Universities":
         for r in st.session_state.search_results.get("results",[]):
             st.markdown(f"**[{r.get('title','Source')}]({r.get('url','#')})**")
             st.write(r.get("content","")[:1200])
+        if st.button("Save all search sources to My Scholarships",type="primary",key="save_search_sources"):
+            saved_count=0
+            for r in st.session_state.search_results.get("results",[]):
+                if not r.get("url") or not r.get("title"): continue
+                table_insert("opportunities",{"title":r.get("title","Scholarship source"),"details":r.get("content","")[:5000]+"\\n\\nSource: "+r.get("url"),"status":"New match","source_url":r.get("url"),"saved_at":datetime.utcnow().isoformat()})
+                saved_count+=1
+            st.success(f"Saved {saved_count} source(s). Open My Scholarships to review them.")
+
+elif page=="My Scholarships":
+    st.title("🎓 My saved scholarships & opportunities")
+    st.caption("Review sourced opportunities discovered by ScholarPilot. Verify eligibility and deadlines on the official provider page.")
+    saved=table_get("opportunities")
+    if not saved:
+        st.info("No saved opportunities yet. Complete your profile and run a worldwide search to get started.")
+    else:
+        st.write(f"{len(saved)} saved opportunity / opportunities")
+        filter_status=st.selectbox("Filter by status",["All","New match","Shortlisted","Interested","Applying","Applied","Not eligible","Archived"])
+        for o in saved:
+            if filter_status!="All" and o.get("status","")!=filter_status: continue
+            with st.container(border=True):
+                st.subheader(o.get("title","Scholarship opportunity"))
+                st.caption("Status: "+o.get("status","New match"))
+                st.write(o.get("details","No details saved."))
+                if o.get("source_url"):
+                    st.markdown(f"[Open source page]({o.get('source_url')})")
+                a,b=st.columns(2)
+                statuses=["New match","Shortlisted","Interested","Applying","Applied","Not eligible","Archived"]
+                current=o.get("status","New match")
+                new_status=a.selectbox("Update status",statuses,index=statuses.index(current) if current in statuses else 0,key=f"opp_status_{o.get('id')}")
+                if a.button("Save status",key=f"opp_save_{o.get('id')}"):
+                    table_update("opportunities",o.get("id"),{"status":new_status})
+                    st.rerun()
+                if b.button("Delete saved opportunity",key=f"opp_delete_{o.get('id')}"):
+                    try:
+                        sb.table("opportunities").delete().eq("id",o.get("id")).eq("user_id",user_id()).execute()
+                        st.success("Opportunity deleted from your saved list.")
+                        st.rerun()
+                    except Exception as e: st.error(f"Delete failed: {e}")
 
 elif page=="Eligibility & Matching":
     st.title("Eligibility analysis & opportunity matching")
