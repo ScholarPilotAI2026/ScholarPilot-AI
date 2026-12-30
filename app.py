@@ -478,7 +478,7 @@ elif page=="Find Scholarships & Universities":
             saved_count=0
             for r in st.session_state.search_results.get("results",[]):
                 if not r.get("url") or not r.get("title"): continue
-                table_insert("opportunities",{"title":r.get("title","Scholarship source"),"details":r.get("content","")[:5000]+"\\n\\nSource: "+r.get("url"),"status":"New match","source_url":r.get("url"),"saved_at":datetime.utcnow().isoformat()})
+                table_insert("opportunities",{"title":r.get("title","Scholarship source"),"details":r.get("content","")[:5000]+"\n\nSource: "+r.get("url"),"status":"New match","source_url":r.get("url"),"saved_at":datetime.utcnow().isoformat()})
                 saved_count+=1
             st.success(f"Saved {saved_count} source(s). Open My Scholarships to review them.")
 
