@@ -647,8 +647,9 @@ elif page=="Notifications":
                 st.markdown("**Scholarships found in this alert**")
                 for opportunity in related:
                     st.markdown(f"**{opportunity.get('title','Scholarship opportunity')}**")
-                    if opportunity.get("source_url","").startswith(("https://","http://")):
-                        st.markdown(f"[Open official scholarship page]({opportunity['source_url']})")
+                    source_url=str(opportunity.get("source_url") or "").strip()
+                    if source_url.startswith(("https://","http://")):
+                        st.markdown(f"[Open official scholarship page]({source_url})")
                     st.caption("Open My Scholarships to review the full details and eligibility assessment.")
             elif n.get("kind")=="background_match":
                 st.caption("This is a general scholarship alert. Open My Scholarships to see the opportunities saved from your searches.")
