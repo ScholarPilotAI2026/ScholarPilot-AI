@@ -353,7 +353,7 @@ if page=="Overview":
         if not profile:
             st.warning("Complete and save your student profile first.")
         else:
-            with st.spinner("ScholarPilot is searching and matching opportunities for all saved profiles…"):
+            with st.spinner("ScholarPilot is searching and matching opportunities against your saved profile…"):
                 agent_result=run_background_agent()
             if agent_result.get("error"): st.error(agent_result["error"])
             else: st.success(f"Background search finished. New opportunities: {agent_result.get('new_opportunities',0)} · Alerts sent: {agent_result.get('alerts_sent',0)}")
@@ -583,8 +583,11 @@ elif page=="Application Workbench":
         st.text_area("Editable draft",st.session_state.draft,height=400,key="editable_draft")
         approved=st.checkbox("I reviewed this draft and approve saving it as a working document.")
         if approved and st.button("Save approved draft"):
-            table_insert("applications",{"application_name":st.session_state.get("draft_name","Application"),"status":"Draft prepared — user review","material_type":st.session_state.get("draft_type",""),"draft_text":st.session_state.get("editable_draft",st.session_state.draft),"updated_at":datetime.utcnow().isoformat()})
-            st.success("Draft saved to tracker. This does not submit an application.")
+            saved = table_insert("applications",{"application_name":st.session_state.get("draft_name","Application"),"status":"Draft prepared — user review","material_type":st.session_state.get("draft_type",""),"draft_text":st.session_state.get("editable_draft",st.session_state.draft),"updated_at":datetime.utcnow().isoformat()})
+            if saved:
+                st.success("Draft saved to tracker. This does not submit an application.")
+            else:
+                st.error("The draft could not be saved. Please retry after checking the database connection.")
 
 elif page=="Application Tracker":
     st.title("Application tracker")
@@ -596,8 +599,12 @@ elif page=="Application Tracker":
         notes=st.text_area("Notes / portal link / missing items")
         save=st.form_submit_button("Add application")
     if save:
-        table_insert("applications",{"application_name":name,"country":country,"deadline":deadline.isoformat(),"status":status,"notes":notes,"updated_at":datetime.utcnow().isoformat()})
-        st.success("Application added.")
+        if not name.strip():
+            st.warning("Enter a university or scholarship name before saving.")
+        elif table_insert("applications",{"application_name":name.strip(),"country":country,"deadline":deadline.isoformat(),"status":status,"notes":notes,"updated_at":datetime.utcnow().isoformat()}):
+            st.success("Application added.")
+        else:
+            st.error("The application could not be saved. Please retry after checking the database connection.")
     apps=table_get("applications")
     for a in apps:
         with st.container(border=True):
