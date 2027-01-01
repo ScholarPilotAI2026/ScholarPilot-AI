@@ -264,3 +264,31 @@ A future AI should tell the user which dashboard to open and which variable name
 4. Plan a safe `pg_net` schema migration if desired.
 5. Add a test suite and CI before further automated code changes; add server-side rate limiting and domain validation before expanding agent access.
 6. Build a real Developer Assistant worker only with server-side admin authorization, scoped GitHub permissions, isolated test execution, and PR-based review/deployment gates.
+
+
+## 10. Verified full audit — 1 January 2027
+### Repository and deployment
+- `main` is the reviewed branch. Other branches observed: `scholarpilot-complete-fix` and `scholarpilot-complete-upgrade-2027`.
+- Latest maintenance commits are `085eae3` and `a07a489`. The latest reviewed commit has no reported GitHub push workflow runs or status checks; no CI/test workflow was observed.
+- `app.py` and `requirements.txt` were reviewed. Requirements use bounded version ranges, not a fully locked dependency set. No automated test suite is present.
+- Streamlit Community Cloud URL returned its inactivity sleep screen during the read-only check. Wake-up and authenticated UI journeys remain unverified; no paid browser automation was run.
+- The live `scholarpilot-background-agent` is ACTIVE version 8. Its deployed `index.ts` is an exact byte-for-byte match for `supabase/functions/scholarpilot-background-agent/index.ts` on `main`.
+### Database and storage
+- Supabase project status: `ACTIVE_HEALTHY`; PostgreSQL 17.12.
+- All 9 tables in `public` have RLS enabled. The app's user-owned tables have owner-scoped policies. `agent_runs` has RLS enabled but no policy; it currently has no rows and is accessible to `service_role` only, so do not add a client policy without a feature requirement.
+- Both `user-documents` and legacy `private-documents` buckets are private. The current app bucket `user-documents` contains objects; `private-documents` was empty at audit time. Preserve both until all references and backups are reviewed.
+- A read-only privilege audit found `TRUNCATE` granted to `anon` and `authenticated` on the public tables. RLS does not constrain `TRUNCATE`. This is a priority security finding. No privilege changes were made because this requires an explicit, reviewed permission remediation and verification plan.
+- `public.rls_auto_enable()` is a `SECURITY DEFINER` event-trigger function with a pinned `pg_catalog, pg_temp` search path. Supabase Security Advisor flags it as executable by `anon` and `authenticated`. It is attached to the `ensure_rls` DDL event trigger; review API exposure and revoke RPC execution only after confirming event-trigger behavior.
+- Supabase Auth leaked-password protection is disabled. Enable it in the dashboard after considering the provider setting.
+- `pg_net` is installed in the `public` schema; moving it needs a planned extension migration because Cron depends on it.
+### Background discovery
+- `scholarpilot-daily-global-search` remains active at `0 6 * * *` UTC.
+- No Vault entries were present for `scholarpilot_agent_url` and `scholarpilot_agent_secret`; no HTTP responses were recorded in the previous 7 days. Scheduled discovery is therefore not confirmed operational. Never print or expose secret values when checking Vault.
+- Edge Function logs and a successful end-to-end background run remain unverified. No AI/search calls were triggered during this audit.
+### Code and documentation findings
+- Corrected the manual-match spinner so it no longer claims to process every user's profile; manual runs are scoped to the signed-in user's profile.
+- Fixed false-success UI messages for saving application tracker entries and approved drafts. Empty application names are now rejected before insert.
+- Updated the SQL setup script to remove legacy saved-scholarship/document policy names before recreating the canonical owner-only policies, preventing duplicate permissive policies on reruns.
+- Five RLS policies were safely optimized from per-row `auth.uid()` evaluation to `(select auth.uid())` without changing roles, commands, or owner predicates. Supabase Advisor no longer reports the five RLS initialization-plan warnings.
+- Remaining Advisor findings: exposed `SECURITY DEFINER` function, disabled leaked-password protection, `pg_net` in `public`, `agent_runs` with no policy, and five unindexed foreign keys.
+- No user records, documents, buckets, secrets, authentication settings, or major security permissions were changed. Production UI testing and API-dependent feature tests remain blocked by the sleeping Streamlit app and the missing Cron Vault wiring.
