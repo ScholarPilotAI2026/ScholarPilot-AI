@@ -225,6 +225,8 @@ A future AI should tell the user which dashboard to open and which variable name
 
 ## 16. Verified daily care review — 1 January 2027
 
+- Maintenance commit: https://github.com/ScholarPilotAI2026/ScholarPilot-AI/commit/a07a4896f6217c8f0a5cc174cffb8feead96240c (syncs deployed Edge Function v8 and updates documentation/schema example).
+
 ### Repository and deployment state
 - Read this passport first, then inspected the current `main` branch, latest commits, `app.py`, `requirements.txt`, `README.md`, `DEPLOYMENT.md`, `supabase_setup.sql`, and the deployed Edge Function.
 - Repository was public, active, and writable; default branch is `main`. Latest pre-review commit was `f464f5c6b9ca3d09dd2b26c4403821c2679598f1` (app icon).
@@ -253,7 +255,7 @@ A future AI should tell the user which dashboard to open and which variable name
 - Added the legacy `documents.filename` field to the setup script so it matches the app's current upload insert; existing data is preserved.
 - Updated deployment instructions for JWT-based manual runs, Vault-only Cron secret wiring, v8 eligibility screening, and the actual Cron guard behavior.
 - Added `.streamlit/secrets.toml.example` with placeholders only. No real secrets, credentials, personal documents, or user data were added.
-- No user data was read beyond schema/row-presence metadata; no data was deleted; no major permissions were changed; no external API search or application submission was triggered.
+- No user data was read beyond schema/row-presence metadata; no data was deleted; no major permissions were changed; no scholarship-agent/Tavily/OpenAI search or application submission was triggered.
 
 ### Remaining work
 1. Configure the two missing Vault secrets and verify an actual HTTP response and Edge Function log.
