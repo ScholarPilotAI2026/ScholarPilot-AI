@@ -1,5 +1,5 @@
 # ScholarPilot AI — Project Passport / AI Handoff
-**Last updated:** 31 December 2026  
+**Last updated:** 1 January 2027  
 **Purpose:** Give a new AI assistant enough technical and product context to continue this project safely.
 
 > Start here. Read this file, then inspect the live repository before changing anything. This passport is a handoff summary, not a substitute for checking current code, database state, deployment logs, or provider documentation.
@@ -58,10 +58,11 @@ Useful official dashboards:
 ## 5. Background agent — current known deployment
 - Function slug: `scholarpilot-background-agent`
 - Supabase project: `uikooufggwimriivirrx`
-- Last checked deployment status: **ACTIVE, version 7**.
+- Last checked deployment status: **ACTIVE, version 8** (verified in Supabase on 1 January 2027).
 - Function uses Supabase REST API with a server-side service credential, Tavily search/extract, and OpenAI Responses API.
 - It validates a signed-in user (or configured shared agent secret), reads saved profiles, searches for leads, searches for official provider pages, extracts page text, asks OpenAI to assess each result, and inserts/updates `public.opportunities`.
-- v7 specifically added a second-stage search for official scholarship/university/provider pages and Tavily page extraction. It prioritizes official evidence and records reasons, missing facts, and next steps.
+- v8 accepts either a verified signed-in Supabase JWT (manual, user-scoped run) or the configured shared agent secret (Cron), performs a second Tavily search to locate provider pages, extracts page text, and uses OpenAI `gpt-4.1-mini` for per-result eligibility screening with reasons, missing facts, and next steps.
+- The second search is not a domain-ownership verification: result domains are not independently allowlisted or validated in code. AI labels must remain screening signals; students must verify official provider pages.
 - If the OpenAI assessment fails or cannot establish requirements, the fallback status is `Needs verification`.
 - Agent search starts from the saved profile's degree level, field, country/residence, destination and funding preference. It skips profiles without a saved target degree or field.
 - Agent may update existing rows instead of inserting new rows; therefore `New opportunities: 0` does not automatically mean the run failed.
@@ -124,10 +125,10 @@ The secret must match the Edge Function / Streamlit shared secret. A daily Cron 
 
 ## 9. Latest known state at handoff
 - Eligibility badge UI was added to `app.py`. Last recorded app commit from prior work: `a8e1d392981ff6878892484e668a57579cc7d12c`. Always inspect current GitHub main before relying on this.
-- Background Edge Function v7 was deployed and independently checked as ACTIVE.
+- Background Edge Function v8 was independently checked as ACTIVE. Its exact deployed source has now been synchronized into the GitHub repository.
 - User confirmed the OpenAI key was added to Supabase Edge Function Secrets. Do not assume Tavily and shared-secret/Vault configuration have also been verified.
-- **All old scholarship records were intentionally cleared** for the active user: 10 rows in `public.opportunities` and 2 `background_match` notifications deleted. Student profile and uploaded documents were preserved.
-- The next required test is a fresh **Worldwide Scholarship Matching** run, then inspect each result's eligibility label, evidence, missing-information list, official provider link, and notification navigation.
+- **Historical cleanup:** old scholarship records were intentionally cleared on 31 December 2026; current database checks now show opportunity records exist again. Do not clear or replace them during maintenance.
+- No background-agent HTTP call was confirmed in this audit. Do not assume the daily Cron is working until the Vault wiring below is completed and an HTTP response/function log is visible.
 - Existing opportunity list was intentionally empty after the cleanup; do not restore old rows unless the user asks.
 
 ## 10. Known outstanding work / next actions
@@ -220,3 +221,44 @@ A future AI should tell the user which dashboard to open and which variable name
   2. In Streamlit Cloud → ScholarPilot AI → Settings → Secrets, set `ADMIN_EMAILS` to the exact email used to sign into ScholarPilot, for example `ADMIN_EMAILS = "your-login-email@example.com"`.
   3. Wait for Streamlit to redeploy, sign in again, and open **Developer Assistant**.
 - Next engineering milestone: build a server-side worker that polls queued tasks, uses a tightly scoped GitHub App installation token to create a branch/PR, runs automated tests, and reports status through private notifications. Do not put a GitHub token in browser code or public GitHub. Do not use a broad personal token if a GitHub App can provide narrower permissions. Keep destructive database operations, spending, and real external application submissions behind explicit approval.
+
+
+## 16. Verified daily care review — 1 January 2027
+
+### Repository and deployment state
+- Read this passport first, then inspected the current `main` branch, latest commits, `app.py`, `requirements.txt`, `README.md`, `DEPLOYMENT.md`, `supabase_setup.sql`, and the deployed Edge Function.
+- Repository was public, active, and writable; default branch is `main`. Latest pre-review commit was `f464f5c6b9ca3d09dd2b26c4403821c2679598f1` (app icon).
+- Supabase project status was `ACTIVE_HEALTHY`; Edge Function `scholarpilot-background-agent` was ACTIVE, version 8.
+- The tracked Edge Function source was version 7 while the deployed function was version 8. The deployed v8 source was synchronized into GitHub in the 1 January 2027 maintenance commit. No Edge Function redeployment was performed; the active deployment remains version 8.
+- No tests directory or GitHub Actions workflow was present. No automated Python/Edge Function tests were available. The live Streamlit page could not be verified through the non-interactive public fetch in this run.
+
+### Verified database and scheduler findings
+- RLS was enabled on the public application tables and Storage policies scoped document operations to the authenticated user's UUID folder. No RLS or grant changes were made.
+- `public.agent_runs` has RLS enabled and no policies; it has no SELECT/INSERT/UPDATE/DELETE grants for `anon` or `authenticated`, consistent with service-only access. The current v8 function does not write run telemetry to this table.
+- Cron job `scholarpilot-daily-global-search` exists and is active at 06:00 UTC. Its command intentionally skips the HTTP call unless both Vault entries exist.
+- On 1 January 2027, neither `scholarpilot_agent_url` nor `scholarpilot_agent_secret` was found in `vault.secrets`. Cron SQL runs on 30 and 31 December completed successfully, but that only confirms the guarded SQL executed. `net._http_response` contained zero responses in the preceding seven days; no background function call was confirmed.
+- Required next step: add both Vault entries using the values described in section 14 and ensure `scholarpilot_agent_secret` matches the Edge Function's `SCHOLARPILOT_AGENT_SECRET`. Do not create a duplicate Cron job or share the secret in chat.
+
+### Security advisories requiring owner review
+- Supabase Security Advisor reports `public.rls_auto_enable()` as a SECURITY DEFINER event-trigger function with EXECUTE privilege for `anon` and `authenticated`. It is not defined in this repository. The audit did not revoke privileges or alter the trigger; inspect its owner, event-trigger binding, and dependencies before changing permissions.
+- Supabase Auth leaked-password protection is disabled. Enable it in the Supabase Auth security settings.
+- Supabase Advisor warns that `pg_net` is installed in the `public` schema. Moving it requires a planned migration and Cron verification; it was not changed.
+- The Developer Assistant's `ADMIN_EMAILS` check is a Streamlit UI gate, not a database-level admin role. The current queue is only a task desk; any future worker must independently enforce the admin allowlist before processing tasks.
+- Edge Function v8's secondary search is not an allowlist/domain-ownership check. Keep AI eligibility labels explicitly provisional.
+- Manual search triggers do not have a server-side cooldown/rate limit. Add one before enabling broader use or an autonomous worker to control API usage and cost.
+
+### Safe changes made in the maintenance commit
+- Synchronized the exact deployed Edge Function v8 source into the repository.
+- Corrected the README's document bucket example to `user-documents`, matching the SQL-created private bucket.
+- Added the legacy `documents.filename` field to the setup script so it matches the app's current upload insert; existing data is preserved.
+- Updated deployment instructions for JWT-based manual runs, Vault-only Cron secret wiring, v8 eligibility screening, and the actual Cron guard behavior.
+- Added `.streamlit/secrets.toml.example` with placeholders only. No real secrets, credentials, personal documents, or user data were added.
+- No user data was read beyond schema/row-presence metadata; no data was deleted; no major permissions were changed; no external API search or application submission was triggered.
+
+### Remaining work
+1. Configure the two missing Vault secrets and verify an actual HTTP response and Edge Function log.
+2. Run one controlled manual matching test only when API usage is acceptable; inspect result quality and notification navigation in the authenticated app.
+3. Review the `rls_auto_enable()` SECURITY DEFINER warning and enable leaked-password protection.
+4. Plan a safe `pg_net` schema migration if desired.
+5. Add a test suite and CI before further automated code changes; add server-side rate limiting and domain validation before expanding agent access.
+6. Build a real Developer Assistant worker only with server-side admin authorization, scoped GitHub permissions, isolated test execution, and PR-based review/deployment gates.

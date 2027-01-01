@@ -23,7 +23,7 @@ This project researches, matches, organizes and prepares application materials. 
    - `SUPABASE_ANON_KEY` (publishable/anon client key only)
    - `OPENAI_API_KEY` (optional but required for AI drafting/matching)
    - `TAVILY_API_KEY` (optional but required for live web search)
-   - `SUPABASE_DOC_BUCKET = "private-documents"`
+   - `SUPABASE_DOC_BUCKET = "user-documents"`
    - `ADMIN_EMAILS = "your-admin-email@example.com"` (optional)
 7. Reboot app.
 
@@ -59,11 +59,10 @@ For the password-reset email to return users to the app's secure reset screen:
 
 
 ## Autonomous background scholarship discovery
-- Supabase Edge Function: `scholarpilot-background-agent` (deployed to the configured Supabase project)
-- Daily Supabase Cron job: `scholarpilot-daily-global-search` at 06:00 UTC (scheduled; only calls the agent once Vault secrets are configured)
-- The agent researches profiles with saved target degree and study field, stores source-linked web leads, and sends private in-app Notifications.
-- It does not certify eligibility, complete identity verification, or submit applications. The student reviews official sources and approves each application.
-- Setup details for Edge Function secrets, Streamlit shared trigger secret, Supabase Vault and cron: see [DEPLOYMENT.md](DEPLOYMENT.md).
+- Supabase Edge Function: `scholarpilot-background-agent` (deployed version 8 in the connected project; source is tracked at `supabase/functions/scholarpilot-background-agent/index.ts`).
+- Manual runs from the signed-in app use the user's Supabase JWT and are scoped to that user's profile. The scheduled Cron route uses a separate shared secret stored in Supabase Edge Function Secrets and Vault.
+- The agent searches with Tavily, performs a second search to locate provider pages, extracts page text, and uses OpenAI to produce cautious eligibility-screening labels and reasons.
+- Eligibility labels are AI screening only, not official decisions. The code does not independently prove that every secondary search result belongs to the scholarship provider; students must open and verify the official provider page.
+- If OpenAI is not configured or assessment fails, results fall back to `Needs verification`; the search may still save leads.
+- Daily Cron is scheduled for 06:00 UTC and only sends a request when both Vault entries are present. See [DEPLOYMENT.md](DEPLOYMENT.md) for setup and current wiring checks.
 
-## Mobile app store status
-The current production app is a responsive Streamlit web app. It is not yet a native iOS/Android app and should not be submitted to App Store / Google Play as-is. Store release requires a proper mobile client, app icons/screenshots, privacy policy and data deletion flows, push-notification integration, signing, store developer accounts, and device testing. See deployment notes before packaging.

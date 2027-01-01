@@ -35,57 +35,77 @@ Sign up/sign in -> complete your student profile -> upload private documents -> 
 Database Row Level Security restricts records to their owner. The Storage bucket is private and file access is restricted to each authenticated user's UUID folder. Never commit API secrets or share passwords/verification codes.
 
 
-## Autonomous background scholarship discovery (new)
-The Supabase Edge Function `scholarpilot-background-agent` is deployed. It searches saved student profiles, collects Tavily web results, stores deduplicated source leads in `opportunities`, and writes in-app alert messages. It does not submit external applications or certify eligibility.
+## Background scholarship discovery and eligibility screening
 
-### Configure function secrets
-In Supabase Dashboard → Edge Functions → `scholarpilot-background-agent` → Secrets (or project Edge Function secrets), set:
-- `TAVILY_API_KEY` — your Tavily key
-- `OPENAI_API_KEY` — optional; enables AI result digest
-- `SCHOLARPILOT_AGENT_SECRET` — generate a long random secret and put the same value in Streamlit Cloud → app → Settings → Secrets
-Supabase automatically provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Never paste the service-role key into Streamlit, GitHub, or chat.
+The connected Supabase project currently has an active `scholarpilot-background-agent` Edge Function (version 8). Its source is tracked in `supabase/functions/scholarpilot-background-agent/index.ts`.
 
-### Trigger from app
-The Overview page has **Run worldwide scholarship matching now**. It calls the deployed Edge Function using the shared agent secret. If that secret is missing or mismatched, the app displays a configuration error.
+Version 8:
+- accepts a verified signed-in Supabase JWT for a manual run and limits that run to the signed-in user's profile;
+- accepts a separate shared secret for scheduled server-side Cron runs;
+- searches with Tavily, searches again for likely provider pages, and extracts page text;
+- uses OpenAI `gpt-4.1-mini` to assess each lead against the saved profile and writes `Likely eligible`, `Needs verification`, or `Likely not eligible` with reasons and missing facts.
 
-### Schedule automatic daily runs (Supabase SQL Editor)
-Enable the `pg_cron` and `pg_net` extensions in Supabase Database → Extensions. Store two secrets in Supabase Vault (Dashboard → Vault):
-- `scholarpilot_agent_url`: `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
-- `scholarpilot_agent_secret`: same long random value as `SCHOLARPILOT_AGENT_SECRET` in Streamlit and the Edge Function
+The second search is a discovery step, not a cryptographic or domain-ownership check. Treat every label as an AI screening result and confirm current requirements and deadlines on the provider's official site. If OpenAI is missing or its assessment fails, the agent falls back to `Needs verification`.
 
-The daily Cron job has already been created in the connected Supabase project for 06:00 UTC. It checks for both Vault secrets each run and only calls the function once they are present. For another Supabase project, run the schedule SQL below. In the current project, do not create a duplicate job.
+### Edge Function secrets
+
+In Supabase Dashboard → Edge Functions → `scholarpilot-background-agent` → Secrets, configure:
+- `TAVILY_API_KEY` — required for live search and page extraction.
+- `OPENAI_API_KEY` — required for AI eligibility assessment. Without a working key, the search may still save leads, but they will be marked `Needs verification`.
+- `SCHOLARPILOT_AGENT_SECRET` — required for the scheduled Cron route only. Generate a long random value locally; do not send it in chat or commit it to GitHub.
+- Supabase automatically provides `SUPABASE_URL`. The function accepts the Supabase-provided `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS.default` for server-side REST access. Never copy either privileged key into Streamlit or GitHub.
+
+The current Streamlit app's manual matching button sends the signed-in user's Supabase JWT. It does **not** need the shared agent secret. The shared secret is used by Cron.
+
+### Daily Cron schedule
+
+The connected project already has the active job `scholarpilot-daily-global-search` at `0 6 * * *` (06:00 UTC). Do not create a duplicate.
+
+The job reads these two names from Supabase Vault:
+- `scholarpilot_agent_url` — `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
+- `scholarpilot_agent_secret` — the exact same value as Edge Function secret `SCHOLARPILOT_AGENT_SECRET`
+
+If either Vault entry is missing or empty, the job intentionally skips the HTTP call. A Cron run can still be marked `succeeded` because the SQL command completed; that does not prove the Edge Function ran.
+
+**Connected-project check on 1 January 2027:** the Cron job exists and is active, but neither required Vault secret name was present. The `net._http_response` table had zero responses in the previous seven days. The daily job therefore is not yet wired to call the Edge Function. Add both Vault entries above and confirm a later HTTP response/function log before treating background discovery as active.
+
+For a different Supabase project only, enable `pg_cron` and `pg_net`, then schedule:
 
 ```sql
 select cron.schedule(
   'scholarpilot-daily-global-search',
   '0 6 * * *',
   $$
-  select net.http_post(
-    url := (select decrypted_secret from vault.decrypted_secrets where name = 'scholarpilot_agent_url'),
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'x-agent-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'scholarpilot_agent_secret')
-    ),
-    body := jsonb_build_object('source', 'daily_cron')
-  );
+  select case
+    when exists (
+      select 1 from vault.decrypted_secrets
+      where name = 'scholarpilot_agent_url' and decrypted_secret <> ''
+    )
+    and exists (
+      select 1 from vault.decrypted_secrets
+      where name = 'scholarpilot_agent_secret' and decrypted_secret <> ''
+    )
+    then net.http_post(
+      url := (select decrypted_secret from vault.decrypted_secrets where name = 'scholarpilot_agent_url'),
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'x-agent-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'scholarpilot_agent_secret')
+      ),
+      body := jsonb_build_object('source', 'daily_cron')
+    )
+    else null
+  end;
   $$
 );
 ```
+
 To stop daily runs:
 ```sql
 select cron.unschedule('scholarpilot-daily-global-search');
 ```
 
-Background discovery only runs for profiles with a saved target degree and study field. Each match is a web lead: users must verify eligibility and deadlines on the provider's official site. Application submission remains manual and requires the student's own approval/identity verification.
+After configuring Vault, verify the request in `net._http_response` and the Edge Function logs. Do not share secret values in screenshots or chat.
 
+### Developer Assistant status
 
-### Finish agent secret wiring (required once)
-1. Generate a long random secret on your own device (do not send it in ChatGPT or GitHub).
-2. Add the same value as `SCHOLARPILOT_AGENT_SECRET` in Streamlit Cloud → ScholarPilot AI → Settings → Secrets.
-3. Add the same value in Supabase → Edge Functions → `scholarpilot-background-agent` → Secrets as `SCHOLARPILOT_AGENT_SECRET`. Add `TAVILY_API_KEY` there too, and `OPENAI_API_KEY` if you want AI summaries.
-4. In Supabase Dashboard → Vault, create these two secrets:
-   - Name: `scholarpilot_agent_url`, value: `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
-   - Name: `scholarpilot_agent_secret`, value: the same long random secret from step 1
-5. The scheduled daily job is enabled at 06:00 UTC. Once Vault and function secrets match, the job can call the background agent. The app's manual Run button can also trigger it.
-
-The function has been deployed and the daily Cron job is active, but the secure shared secret and provider keys must be set in the dashboards above before it can successfully search in the background. No API keys should be committed to this repository.
+The in-app Developer Assistant is currently a private task desk backed by `public.developer_tasks`; it is **not** a GitHub coding worker. It does not run tests, write code, create pull requests, or deploy. `ADMIN_EMAILS` currently hides/restricts the page in the Streamlit UI only; the database policy lets each authenticated user manage their own task rows. Any future worker must enforce the admin allowlist server-side before processing tasks and must use narrowly scoped GitHub permissions.

@@ -59,10 +59,13 @@ create table if not exists public.applications (
 create table if not exists public.documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  file_name text not null, display_name text, category text,
+  file_name text not null, filename text not null, display_name text, category text,
   storage_path text not null, mime_type text,
   created_at timestamptz not null default now()
 );
+-- Keep the legacy `filename` field used by the current app upload path.
+-- Existing installations retain their rows; this adds only a nullable column if absent.
+alter table public.documents add column if not exists filename text;
 
 -- Preserve the earlier tables for compatibility with existing data.
 create table if not exists public.saved_scholarships (
