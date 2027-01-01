@@ -101,7 +101,12 @@ create policy "Users can update own profile" on public.profiles
  for update to authenticated using ((select auth.uid()) = user_id)
  with check ((select auth.uid()) = user_id);
 
-do $$
+-- Remove older policy names used by previous releases before creating the canonical policies.
+-- The replacement policies retain the same owner-only access rules.
+drop policy if exists "Users manage own saved scholarships" on public.saved_scholarships;
+drop policy if exists "Users manage own documents" on public.user_documents;
+
+do $
 declare t text;
 begin
   foreach t in array array['opportunities','applications','documents','saved_scholarships','user_documents']
