@@ -14,7 +14,7 @@ This project researches, matches, organizes and prepares application materials. 
 
 ## Deploy
 1. Keep your existing GitHub repo and Streamlit Cloud app.
-2. Replace the repo's `app.py` with this one and commit.
+2. Connect your existing Streamlit Cloud app to this repository and set `app.py` as the app entrypoint.
 3. Add/update dependencies in `requirements.txt` (the upgraded profile uses `pycountry` for a full country list).
 4. In Supabase SQL Editor, run `supabase_setup.sql`. It uses `ADD COLUMN IF NOT EXISTS` for profile expansion.
 5. Confirm the `user-documents` storage bucket is private and policies are installed. The app defaults to this bucket; if your Streamlit Secrets sets `SUPABASE_DOC_BUCKET`, use that exact bucket name and make sure matching private Storage policies exist.
