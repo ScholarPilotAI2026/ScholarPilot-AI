@@ -269,7 +269,7 @@ A future AI should tell the user which dashboard to open and which variable name
 ## 10. Verified full audit — 1 January 2027
 ### Repository and deployment
 - `main` is the reviewed branch. Other branches observed: `scholarpilot-complete-fix` and `scholarpilot-complete-upgrade-2027`.
-- Latest maintenance commits are `085eae3` and `a07a489`. The latest reviewed commit has no reported GitHub push workflow runs or status checks; no CI/test workflow was observed.
+- This audit added commits `613e33b` (application save feedback and scope copy), `68144d3` (legacy policy cleanup in setup SQL), `02e6ac5` (audit handoff), and a README deployment clarification. Earlier maintenance commits `085eae3` and `a07a489` synchronized the deployed Edge Function and deployment docs. No GitHub push workflow runs or commit status checks were returned; the `tests`, `test`, and `.github/workflows` paths are absent from `main`.
 - `app.py` and `requirements.txt` were reviewed. Requirements use bounded version ranges, not a fully locked dependency set. No automated test suite is present.
 - Streamlit Community Cloud URL returned its inactivity sleep screen during the read-only check. Wake-up and authenticated UI journeys remain unverified; no paid browser automation was run.
 - The live `scholarpilot-background-agent` is ACTIVE version 8. Its deployed `index.ts` is an exact byte-for-byte match for `supabase/functions/scholarpilot-background-agent/index.ts` on `main`.
