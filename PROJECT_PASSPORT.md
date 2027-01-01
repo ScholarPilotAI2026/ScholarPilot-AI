@@ -292,3 +292,11 @@ A future AI should tell the user which dashboard to open and which variable name
 - Five RLS policies were safely optimized from per-row `auth.uid()` evaluation to `(select auth.uid())` without changing roles, commands, or owner predicates. Supabase Advisor no longer reports the five RLS initialization-plan warnings.
 - Remaining Advisor findings: exposed `SECURITY DEFINER` function, disabled leaked-password protection, `pg_net` in `public`, `agent_runs` with no policy, and five unindexed foreign keys.
 - No user records, documents, buckets, secrets, authentication settings, or major security permissions were changed. Production UI testing and API-dependent feature tests remain blocked by the sleeping Streamlit app and the missing Cron Vault wiring.
+
+
+## 11. Live database permission correction — 1 January 2027
+- With explicit user approval, executed a transaction revoking `TRUNCATE` from `anon` and `authenticated` on all current public-schema tables.
+- Revoked the same default `TRUNCATE` grant for future tables created by `postgres` in `public`.
+- Post-change verification confirms all 9 existing public tables deny `TRUNCATE` to both `anon` and `authenticated`; all 9 retain RLS enabled; `service_role` retains `TRUNCATE` on all 9.
+- No rows or objects were deleted. No RLS policies, ordinary CRUD grants, storage buckets, secrets, or user data were changed.
+- Remaining limitation: default privileges owned by `supabase_admin` still include `TRUNCATE` for `anon` and `authenticated`. This is a separate future-table default and was not modified because it was outside the specifically approved SQL. Review and separately authorize that correction before creating future public tables under `supabase_admin`.
