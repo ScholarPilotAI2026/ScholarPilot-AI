@@ -59,7 +59,7 @@ The current Streamlit app's manual matching button sends the signed-in user's Su
 
 ### Daily Cron schedule
 
-The connected project already has the active job `scholarpilot-daily-global-search` at `0 6 * * *` (06:00 UTC). Do not create a duplicate.
+The connected project already has the job `scholarpilot-daily-global-search` at `0 6 * * *` (06:00 UTC). It is currently **paused** (`active = false`) to prevent unapproved Tavily/OpenAI API usage. Do not create a duplicate.
 
 The job reads these two names from Supabase Vault:
 - `scholarpilot_agent_url` — `https://uikooufggwimriivirrx.supabase.co/functions/v1/scholarpilot-background-agent`
@@ -69,7 +69,7 @@ If either Vault entry is missing or empty, the job intentionally skips the HTTP 
 
 **Connected-project check on 1 January 2027:** the Cron job exists and is active, but neither required Vault secret name was present. The `net._http_response` table had zero responses in the previous seven days. The daily job therefore is not yet wired to call the Edge Function. Add both Vault entries above and confirm a later HTTP response/function log before treating background discovery as active.
 
-**Follow-up check on 2 January 2027:** both required Vault secret names are now present (created on 1 January at 18:56 UTC and 19:15 UTC; secret values were not read). The Cron job remains active; its latest recorded run was 1 January at 06:00 UTC. No HTTP responses have yet been recorded in the last seven days. The next scheduled run is 2 January at 06:00 UTC. Because both Vault entries now exist, that run may call Tavily and OpenAI and may incur provider charges. Do not manually trigger or test it without the user's approval; verify a later HTTP response and function log before claiming the scheduled agent works.
+**Follow-up check on 2 January 2027:** both required Vault secret names are present (created on 1 January at 18:56 UTC and 19:15 UTC; secret values were not read). The latest recorded Cron run was 1 January at 06:00 UTC. The job was paused before the 2 January scheduled execution with `cron.alter_job(1, active := false)`; a fresh query verified `active = false`. There were zero `net._http_response` rows in the previous seven days and no Edge Function request logs for this function. The Vault values were not read, and the connected tools could not verify that the Vault shared secret matches the Edge Function's `SCHOLARPILOT_AGENT_SECRET`. No Tavily/OpenAI request was manually triggered. Keep the job paused until the owner explicitly approves possible provider charges. After approval, resume the existing job (do not create a duplicate) with `select cron.alter_job(1, active := true);`, then verify a new HTTP response and Edge Function log before claiming scheduled discovery works.
 
 For a different Supabase project only, enable `pg_cron` and `pg_net`, then schedule:
 
