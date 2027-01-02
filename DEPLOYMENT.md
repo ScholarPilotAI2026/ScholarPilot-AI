@@ -37,9 +37,9 @@ Database Row Level Security restricts records to their owner. The Storage bucket
 
 ## Background scholarship discovery and eligibility screening
 
-The connected Supabase project currently has an active `scholarpilot-background-agent` Edge Function (version 8). Its source is tracked in `supabase/functions/scholarpilot-background-agent/index.ts`.
+The connected Supabase project currently has an active `scholarpilot-background-agent` Edge Function (version 9, verified 2 January 2027). Its deployed source matches `supabase/functions/scholarpilot-background-agent/index.ts` byte-for-byte.
 
-Version 8:
+Version 9 (verified 2 January 2027; deployed source matches the tracked repository source byte-for-byte):
 - accepts a verified signed-in Supabase JWT for a manual run and limits that run to the signed-in user's profile;
 - accepts a separate shared secret for scheduled server-side Cron runs;
 - searches with Tavily, searches again for likely provider pages, and extracts page text;
@@ -68,6 +68,8 @@ The job reads these two names from Supabase Vault:
 If either Vault entry is missing or empty, the job intentionally skips the HTTP call. A Cron run can still be marked `succeeded` because the SQL command completed; that does not prove the Edge Function ran.
 
 **Connected-project check on 1 January 2027:** the Cron job exists and is active, but neither required Vault secret name was present. The `net._http_response` table had zero responses in the previous seven days. The daily job therefore is not yet wired to call the Edge Function. Add both Vault entries above and confirm a later HTTP response/function log before treating background discovery as active.
+
+**Follow-up check on 2 January 2027:** both required Vault secret names are now present (created on 1 January at 18:56 UTC and 19:15 UTC; secret values were not read). The Cron job remains active; its latest recorded run was 1 January at 06:00 UTC. No HTTP responses have yet been recorded in the last seven days. The next scheduled run is 2 January at 06:00 UTC. Because both Vault entries now exist, that run may call Tavily and OpenAI and may incur provider charges. Do not manually trigger or test it without the user's approval; verify a later HTTP response and function log before claiming the scheduled agent works.
 
 For a different Supabase project only, enable `pg_cron` and `pg_net`, then schedule:
 
