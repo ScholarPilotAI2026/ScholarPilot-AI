@@ -64,5 +64,5 @@ For the password-reset email to return users to the app's secure reset screen:
 - The agent searches with Tavily, performs a second search to locate provider pages, extracts page text, and uses OpenAI to produce cautious eligibility-screening labels and reasons.
 - Eligibility labels are AI screening only, not official decisions. The code does not independently prove that every secondary search result belongs to the scholarship provider; students must open and verify the official provider page.
 - If OpenAI is not configured or assessment fails, results fall back to `Needs verification`; the search may still save leads.
-- Daily Cron is scheduled for 06:00 UTC and only sends a request when both Vault entries are present. See [DEPLOYMENT.md](DEPLOYMENT.md) for setup and current wiring checks.
+- The connected project's daily Cron job is configured for 06:00 UTC but is currently paused to avoid unapproved Tavily/OpenAI API usage. Resume it only after explicit budget approval; see [DEPLOYMENT.md](DEPLOYMENT.md) for the verified state.
 
