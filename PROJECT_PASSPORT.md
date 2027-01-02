@@ -300,3 +300,31 @@ A future AI should tell the user which dashboard to open and which variable name
 - Post-change verification confirms all 9 existing public tables deny `TRUNCATE` to both `anon` and `authenticated`; all 9 retain RLS enabled; `service_role` retains `TRUNCATE` on all 9.
 - No rows or objects were deleted. No RLS policies, ordinary CRUD grants, storage buckets, secrets, or user data were changed.
 - Remaining limitation: default privileges owned by `supabase_admin` still include `TRUNCATE` for `anon` and `authenticated`. This is a separate future-table default and was not modified because it was outside the specifically approved SQL. Review and separately authorize that correction before creating future public tables under `supabase_admin`.
+
+
+## 17. Daily care review — 2 January 2027
+
+### Verified current state
+- GitHub repository `ScholarPilotAI2026/ScholarPilot-AI` is public, active, and writable; default branch is `main`. Latest commit observed: `bb7bca3` on 1 January 2027 at 18:48 UTC (records the verified live TRUNCATE correction).
+- No open GitHub issues were returned. The repository root has no `.github` workflow directory or test directory; no push workflow runs were returned for the latest commit. Automated CI and test coverage remain absent.
+- Supabase project `uikooufggwimriivirrx` is `ACTIVE_HEALTHY`. The `scholarpilot-background-agent` Edge Function is ACTIVE, version 9. Its deployed `index.ts` matches the tracked GitHub source byte-for-byte.
+- The existing `scholarpilot-daily-global-search` Cron job is active at 06:00 UTC. Both Vault secret names are now present (created 1 January 2027 at 18:56 UTC and 19:15 UTC); values were not read. The latest recorded Cron run was 1 January 06:00 UTC. No `net._http_response` rows were recorded in the previous seven days. The next scheduled run is 2 January 06:00 UTC; with both Vault entries present it may now call Tavily and OpenAI and incur provider charges. No paid API calls were manually triggered during this review.
+- The public Streamlit app URL could not be fetched by the public web check in this run, so its live UI and authenticated user journeys remain unverified.
+
+### Current Supabase Advisor findings
+- Security warning: `public.rls_auto_enable()` is a `SECURITY DEFINER` function executable by `anon` and `authenticated`. Do not change its grants or definition without a reviewed security plan and explicit approval.
+- Security warning: Supabase Auth leaked-password protection is disabled. Enabling it is a security-setting change and requires owner approval.
+- Security warning: `pg_net` is installed in the `public` schema. Moving it requires a planned migration and Cron verification.
+- Informational warning: `public.agent_runs` has RLS enabled but no policies. Do not add client policies without a product requirement.
+- Performance findings: five foreign keys lack covering indexes (applications, developer_tasks, documents, saved_scholarships, and user_documents). Review an index migration separately; no database schema or data was changed in this check.
+
+### Work performed
+- Updated README and deployment documentation to record the verified live Edge Function version 9 and the current Vault/Cron state.
+- No production data, secrets, permissions, Auth settings, Edge Functions, or Cron schedules were changed. No Tavily/OpenAI calls or application submissions were triggered.
+
+### Next actions
+1. Before the next scheduled Cron execution, confirm whether the owner authorizes possible Tavily/OpenAI API charges; otherwise pause the existing Cron through the Supabase dashboard until spending is approved.
+2. After an approved scheduled run, verify `net._http_response` and Edge Function logs before treating background discovery as operational.
+3. Review the three security warnings with the project owner; do not change security-sensitive settings without explicit approval.
+4. Add free offline tests and GitHub Actions CI before further automated code changes.
+5. Recheck the Streamlit app from a browser and complete authenticated mobile journeys when the app is reachable.
