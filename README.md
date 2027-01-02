@@ -59,7 +59,7 @@ For the password-reset email to return users to the app's secure reset screen:
 
 
 ## Autonomous background scholarship discovery
-- Supabase Edge Function: `scholarpilot-background-agent` (deployed version 8 in the connected project; source is tracked at `supabase/functions/scholarpilot-background-agent/index.ts`).
+- Supabase Edge Function: `scholarpilot-background-agent` (deployed version 9 in the connected project (verified 2 January 2027; deployed source matches the tracked source byte-for-byte); source is tracked at `supabase/functions/scholarpilot-background-agent/index.ts`).
 - Manual runs from the signed-in app use the user's Supabase JWT and are scoped to that user's profile. The scheduled Cron route uses a separate shared secret stored in Supabase Edge Function Secrets and Vault.
 - The agent searches with Tavily, performs a second search to locate provider pages, extracts page text, and uses OpenAI to produce cautious eligibility-screening labels and reasons.
 - Eligibility labels are AI screening only, not official decisions. The code does not independently prove that every secondary search result belongs to the scholarship provider; students must open and verify the official provider page.
