@@ -1,5 +1,5 @@
 # ScholarPilot AI — Project Passport / AI Handoff
-**Last updated:** 1 January 2027  
+**Last updated:** 2 January 2027  
 **Purpose:** Give a new AI assistant enough technical and product context to continue this project safely.
 
 > Start here. Read this file, then inspect the live repository before changing anything. This passport is a handoff summary, not a substitute for checking current code, database state, deployment logs, or provider documentation.
@@ -328,3 +328,45 @@ A future AI should tell the user which dashboard to open and which variable name
 3. Review the three security warnings with the project owner; do not change security-sensitive settings without explicit approval.
 4. Add free offline tests and GitHub Actions CI before further automated code changes.
 5. Recheck the Streamlit app from a browser and complete authenticated mobile journeys when the app is reachable.
+
+
+## 18. Daily care follow-up — 2 January 2027
+
+This section supersedes the earlier statement in section 17 that the daily Cron job was active. The existing job is now paused to prevent unapproved provider charges.
+
+### Verified current state
+- GitHub repository is public, writable, and uses \`main\` as its default branch. \`main\` is the only branch returned by the connected branch search.
+- No open GitHub issues were returned. The repository root has no \`tests\` directory or \`.github/workflows\` directory. The latest reviewed commit had no GitHub Actions push workflow run or commit status checks.
+- Supabase project \`uikooufggwimriivirrx\` is \`ACTIVE_HEALTHY\`, PostgreSQL 17.12.
+- Edge Function \`scholarpilot-background-agent\` is ACTIVE, version 9. Its deployed \`index.ts\` matches the current \`main\` source byte-for-byte. No Edge Function deployment was made in this follow-up.
+- Both Vault secret names \`scholarpilot_agent_url\` and \`scholarpilot_agent_secret\` are present. Their values were not read. The available connected tools cannot inspect Edge Function secret values/presence, so the match between Vault's shared secret and \`SCHOLARPILOT_AGENT_SECRET\` remains unverified.
+- Cron job ID 1, \`scholarpilot-daily-global-search\`, remains configured for \`0 6 * * *\` UTC. It was paused with \`cron.alter_job(1, active := false)\`; a follow-up query verified \`active = false\`. The latest recorded run was 1 January 2027 at 06:00 UTC. There were zero \`net._http_response\` rows in the previous seven days and no Edge Function request logs for this function. No Tavily/OpenAI call was manually triggered.
+- Current-table privilege check: all 9 public tables still have RLS enabled; \`anon\` and \`authenticated\` cannot \`TRUNCATE\` any of them; \`service_role\` retains \`TRUNCATE\`. The earlier residual default-privilege warning remains: \`supabase_admin\` defaults still include \`TRUNCATE\` for \`anon\` and \`authenticated\` on future public tables. Do not change it without separate review/approval.
+- Both \`user-documents\` and legacy \`private-documents\` remain private. No Storage bucket, row, document, or secret was modified.
+- Supabase Security Advisor still reports the public SECURITY DEFINER function \`public.rls_auto_enable()\` executable by \`anon\` and \`authenticated\`, leaked-password protection disabled, and \`pg_net\` installed in \`public\`. The informational \`agent_runs\` no-policy finding remains. Performance Advisor still reports five unindexed foreign keys: \`applications\`, \`developer_tasks\`, \`documents\`, \`saved_scholarships\`, and \`user_documents\`.
+
+### Safe app and documentation changes
+- \`app.py\` now safely handles null/empty destination preferences and normalizes legacy \`UK\`, \`USA\`, and \`US\` values to the canonical country names used by \`pycountry\`. This prevents a profile form crash and preserves legacy selections.
+- \`app.py\` now calls OpenAI only when Tavily returned a non-empty result list. Tavily errors and empty results no longer trigger an unnecessary AI request or a source-free summary.
+- Focused Python assertions passed for null/empty destination defaults, legacy aliases, duplicate removal, and the search-call gate. No full Streamlit runtime test or full-file compile was completed because the repository has no automated test suite.
+- Updated \`README.md\` and \`DEPLOYMENT.md\` to state that the existing daily Cron job is paused and to document the safe resume command.
+- Commits:
+  - [App fixes](https://github.com/ScholarPilotAI2026/ScholarPilot-AI/commit/92fc8c6b4f9ca1bd5ef94aaf66c8c15ebea44024)
+  - [README status](https://github.com/ScholarPilotAI2026/ScholarPilot-AI/commit/bf5ea8cdabb3f3ef7238d0d06b9d3f80301cea15)
+  - [Deployment guide and Cron status](https://github.com/ScholarPilotAI2026/ScholarPilot-AI/commit/7504ef0b10d083e779109f3435f662b9084f1133)
+
+### Deployment and testing status
+- GitHub updates were committed directly to \`main\`. Streamlit Community Cloud auto-deployment was not confirmed.
+- The public Streamlit URL could not be fetched by the public web check, so the live UI, login, profile, document upload/download/delete, notification navigation, and authenticated mobile journeys remain unverified.
+- The Edge Function was not redeployed because its deployed version 9 already exactly matches the tracked source.
+- No paid API calls, destructive data operations, external application submissions, or changes to RLS/private Storage/secrets were made. The Cron pause is reversible and remains in place until explicit approval for possible Tavily/OpenAI charges.
+
+### Remaining issues and next actions
+1. Keep Cron paused until the owner explicitly approves possible provider charges. After approval, verify the Edge Function shared secret is configured consistently, then resume the existing job with \`select cron.alter_job(1, active := true);\`. Do not create a duplicate.
+2. Add a free offline test suite and GitHub Actions CI; run a syntax check and authenticated Streamlit journeys after the app is reachable.
+3. Add server-side rate limiting/cooldowns before enabling frequent manual or scheduled agent runs; each profile can trigger multiple Tavily searches/extractions plus OpenAI assessment.
+4. Improve notification association: the UI links background alerts to opportunities whose \`saved_at\` falls within 30 minutes before the alert, but the Edge Function does not refresh \`saved_at\` when updating an existing opportunity. Existing refreshed matches can therefore be missing from the alert's link list. Review and test a semantics-preserving fix.
+5. Treat search result URLs as untrusted: the Edge Function does not independently validate provider domain ownership. Continue to warn users to verify official provider domains before opening links or acting on eligibility labels.
+6. Review the non-atomic document delete flow (Storage object removal precedes metadata deletion) and design a recoverable cleanup path before changing it.
+7. Review the SECURITY DEFINER function and Auth leaked-password setting with the project owner; plan the \`pg_net\` schema move and five FK indexes separately. Do not change sensitive permissions or Auth settings without explicit approval.
+8. Keep the \`supabase_admin\` default-privilege TRUNCATE residual visible and separately reviewed before creating new public tables under that owner.
