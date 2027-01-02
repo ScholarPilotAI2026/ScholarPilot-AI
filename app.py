@@ -388,7 +388,10 @@ elif page=="My Student Profile":
         graduation_year=st.selectbox("Expected / completed graduation year",years,index=idx(years,str(profile.get("graduation_year","Not sure"))))
         st.subheader("Study goals & preferences")
         field=st.selectbox("Intended field / major",FIELDS,index=idx(FIELDS,profile.get("field_of_study","Computer Science & IT")))
-        destinations=st.multiselect("Preferred destination countries",COUNTRIES,default=[x.strip() for x in profile.get("destinations","Germany, UK, USA").split(",") if x.strip() in COUNTRIES])
+        destination_aliases={"UK":"United Kingdom","USA":"United States","US":"United States"}
+        destination_text=profile.get("destinations") or "Germany, United Kingdom, United States"
+        destination_defaults=list(dict.fromkeys(destination_aliases.get(x.strip().upper(),x.strip()) for x in destination_text.split(",") if x.strip()))
+        destinations=st.multiselect("Preferred destination countries",COUNTRIES,default=[x for x in destination_defaults if x in COUNTRIES])
         budget=st.selectbox("Funding preference",FUNDING,index=idx(FUNDING,profile.get("budget","Fully funded")))
         language_test=st.selectbox("Language test",TESTS,index=idx(TESTS,profile.get("language_test","None yet")))
         language_scores=st.text_input("Score / planned test date",profile.get("language_scores",""))
@@ -480,19 +483,24 @@ elif page=="Find Scholarships & Universities":
         p=profile or {}
         searchq=f"{kind}: {query}. Find official current sources, scholarship or admission pages, deadlines, eligibility, funding and required documents."
         results=web_search(searchq)
-        if results and "error" not in results:
+        if results and "error" not in results and results.get("results"):
             st.session_state.search_results=results
             st.session_state.search_query=query
             try:
                 found=len(results.get("results",[]))
                 table_insert("notifications",{"title":f"Scholarship search finished · {found} web results","message":f"ScholarPilot completed a live search for: {query}. Open Find Scholarships & Universities to review the AI summary and source links. Check each official source before applying.","kind":"search_result","is_read":False,"created_at":datetime.utcnow().isoformat()})
             except Exception: pass
-        elif results and "error" in results: st.warning("Live search error: "+results["error"])
+            source_text=json.dumps(results,ensure_ascii=False)
+            answer=ai_response(official_search_prompt(query,p)+"\n\nWeb search results:\n"+source_text)
+            st.session_state.search_answer=answer
+        elif results and "error" in results:
+            st.session_state.search_results=None
+            st.session_state.search_answer=""
+            st.warning("Live search error: "+results["error"])
         else:
-            st.info((results or {}).get("error", "Live search returned no results. Try a more specific query."))
-        source_text=json.dumps(results,ensure_ascii=False) if results and "error" not in results else "No live results available."
-        answer=ai_response(official_search_prompt(query,p)+"\n\nWeb search results:\n"+source_text)
-        st.session_state.search_answer=answer
+            st.session_state.search_results=None
+            st.session_state.search_answer=""
+            st.info("Live search returned no results. Try a more specific query.")
     if st.session_state.get("search_answer"):
         st.subheader("AI research summary")
         st.markdown(st.session_state.search_answer)
